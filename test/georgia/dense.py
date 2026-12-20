@@ -98,6 +98,45 @@ def active_modes(exe, path):
                 assert reply["weight_ms"] > reply["time_ms"]
 
 
+def disconnected_landmarks(exe, path):
+    # Outlying roads may have extreme coordinates but no path to the main district.
+    doc = district(16, random.Random(1463))
+    destinations = [19, 120, 322, 614, 830, 955]
+    probes = [
+        request(doc, "auto", at(str(src), 0.10, 1), at(str(dst), 0.8))
+        for src, dst in zip([743, 716, 657, 45, 165, 50], destinations)
+    ]
+
+    def measure(d):
+        path.write_text(json.dumps(d))
+        with Engine(exe, path, "--stats") as router:
+            replies = []
+            work = 0
+            for q in probes:
+                reply = router(q)
+                assert "steps" in reply
+                replies.append(reply)
+                work += router.stats["settled"]
+            return replies, work
+
+    original, baseline = measure(doc)
+    roads = doc["roads"].copy()
+    for x, y in [(-5, -5), (20, -5), (20, 20), (-5, 20), (-8, 8), (23, 8), (8, -8), (8, 23)]:
+        start, end = point(x, y), point(x + 1, y)
+        a, b = str(len(roads)), str(len(roads) + 1)
+        roads.append(road(a, [start, end], [lane(ALL, turn(b, "uturn"))]))
+        roads.append(road(b, [end, start], [lane(ALL, turn(a, "uturn"))]))
+    expanded = survey(roads)
+    replies, work = measure(expanded)
+    assert replies == original
+    assert work <= baseline * 1.1, (work, baseline)
+    path.write_text(json.dumps(expanded))
+    with Engine(exe, path, "--prepare") as router:
+        assert [router(q) for q in probes] == original
+        assert router(request(expanded, "auto", at(a), at(b, 1)))["steps"][-1]["road"] == b
+        assert router(request(expanded, "auto", at(a), at("1", 1))) == {"error": "no_route"}
+
+
 def check(exe, n, samples, seed):
     rng = random.Random(seed)
     doc = district(n, rng)
@@ -186,6 +225,7 @@ def check(exe, n, samples, seed):
             assert not fast.stats["reused"]
         tie_breaks(exe, doc, path)
         active_modes(exe, path)
+        disconnected_landmarks(exe, path)
     assert routed > 0
     assert core >= len(ALL), (core, seed)
     print(

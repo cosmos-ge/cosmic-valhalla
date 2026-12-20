@@ -353,10 +353,12 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
   ++visits.stats.core_searches;
   // Each lane reaching the core is a possible endpoint, at its own partial-route cost.
   auto envelope = [&](const Search& side, bool backward) {
-    std::array<int64_t, 2 * landmarks> limits;
+    std::array<int32_t, 2 * landmarks> limits;
     if (h.bounds.empty())
       return decltype(limits){};
-    limits.fill(unreached);
+    // Clamp upper envelopes before narrowing. This only weakens the lower bound.
+    // Start offsets stay in [-cap, 0] and goal offsets in [0, cap].
+    limits.fill(backward ? std::numeric_limits<int32_t>::max() : 0);
     uint32_t count = 0;
     for (Id id : side.boundary) {
       if (++count % 128 == 0)
@@ -364,7 +366,8 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
       const auto& row = h.bounds[h.core[id]];
       for (size_t i = 0; i < row.size(); ++i) {
         const int64_t value = backward ? row[i] : -row[i];
-        limits[i] = std::min(limits[i], value + side.labels[id].weight.ms);
+        limits[i] =
+            static_cast<int32_t>(std::min<int64_t>(limits[i], value + side.labels[id].weight.ms));
       }
     }
     return limits;
@@ -375,12 +378,12 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
     if (h.bounds.empty())
       return int64_t{0};
     const auto& row = h.bounds[h.core[id]];
-    int64_t from = 0, to = 0;
+    int32_t from = 0, to = 0;
     for (size_t i = 0; i < row.size(); ++i) {
       from = std::max(from, start[i] + row[i]);
       to = std::max(to, end[i] - row[i]);
     }
-    return to - from;
+    return int64_t{to} - from;
   };
 
   // Opposite potentials cancel at the meeting lane. Doubling costs avoids rounding half-ms.

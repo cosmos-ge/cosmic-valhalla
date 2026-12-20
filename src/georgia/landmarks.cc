@@ -7,6 +7,67 @@
 namespace valhalla::georgia::detail {
 
 namespace {
+// A landmark on a disconnected road gives the same saturated bound across the city.
+template <class Neighbours, class Tick>
+std::vector<uint8_t> majority_component(size_t size, const Neighbours& neighbours, const Tick& tick) {
+  std::vector<uint8_t> seen(size);
+  std::vector<Id> order;
+  order.reserve(size);
+  std::vector<std::pair<Id, bool>> stack;
+  for (Id root = 0; root < size; ++root) {
+    if (seen[root])
+      continue;
+    stack.emplace_back(root, false);
+    while (!stack.empty()) {
+      tick();
+      auto [v, finish] = stack.back();
+      stack.pop_back();
+      if (finish) {
+        order.push_back(v);
+        continue;
+      }
+      if (seen[v])
+        continue;
+      seen[v] = 1;
+      stack.emplace_back(v, true);
+      neighbours(v, false, [&](Id next, int64_t) {
+        tick();
+        if (!seen[next])
+          stack.emplace_back(next, false);
+      });
+    }
+  }
+
+  std::vector<Id> group;
+  while (order.size() > size / 2) {
+    tick();
+    auto root = order.back();
+    order.pop_back();
+    if (!seen[root])
+      continue;
+    group.clear();
+    group.push_back(root);
+    seen[root] = 0;
+    for (size_t i = 0; i < group.size(); ++i) {
+      tick();
+      neighbours(group[i], true, [&](Id next, int64_t) {
+        tick();
+        if (seen[next]) {
+          seen[next] = 0;
+          group.push_back(next);
+        }
+      });
+    }
+    if (group.size() > size / 2) {
+      std::fill(seen.begin(), seen.end(), 0);
+      for (auto id : group)
+        seen[id] = 1;
+      return seen;
+    }
+  }
+  return {};
+}
+
 template <size_t Columns, class PointAt, class Neighbours>
 void build_landmarks(std::vector<std::array<int32_t, Columns>>& bounds,
                      size_t size,
@@ -25,6 +86,7 @@ void build_landmarks(std::vector<std::array<int32_t, Columns>>& bounds,
   constexpr int32_t cap = std::numeric_limits<int32_t>::max();
   constexpr int directions[landmarks][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1},
                                             {-1, 0},  {1, 0},  {0, 1}, {0, -1}};
+  const auto main = majority_component(size, neighbours, tick);
   using Key = std::pair<int32_t, Id>;
   std::vector<Id> selected;
   for (const auto& [dx, dy] : directions) {
@@ -34,6 +96,8 @@ void build_landmarks(std::vector<std::array<int32_t, Columns>>& bounds,
     int64_t extreme = std::numeric_limits<int64_t>::min();
     for (Id id = 0; id < size; ++id) {
       tick();
+      if (!main.empty() && !main[id])
+        continue;
       auto p = point_at(id);
       if (!p)
         continue;
@@ -70,11 +134,11 @@ void build_landmarks(std::vector<std::array<int32_t, Columns>>& bounds,
           }
         });
       }
-      // Store -d(v,L) beside d(L,v) so both directed triangle inequalities use subtraction.
+      // Translate reverse distances to [0, cap] so all differences fit signed 32-bit lanes.
       if (reverse)
         for (auto& row : bounds) {
           tick();
-          row[col] = -row[col];
+          row[col] = cap - row[col];
         }
     }
     selected.push_back(pivot);
