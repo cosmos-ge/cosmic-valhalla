@@ -85,7 +85,7 @@ using Item = std::pair<int64_t, Id>;
 using Queue = std::priority_queue<Item, std::vector<Item>, std::greater<Item>>;
 constexpr auto unreachable = Approach::unreachable;
 
-struct Vertex {
+struct ApproachVertex {
   std::vector<Id> in, out;
   bool gate = false;
   bool terminal = false;
@@ -115,7 +115,7 @@ struct Bounds {
   std::span<ApproachLink> links;
   const Budget& budget;
   Stats& stats;
-  std::vector<Vertex> vertices;
+  std::vector<ApproachVertex> vertices;
   size_t work = 0;
 
   void tick() {
@@ -242,7 +242,7 @@ struct Bounds {
     }
   }
 
-  Vertex& crossing(Id id) {
+  ApproachVertex& crossing(Id id) {
     auto junction = rows[id].intersection;
     return vertices[junction == none ? id : junction];
   }
@@ -490,7 +490,7 @@ struct Bounds {
   void finishes() {
     // Reserve most of the remaining work for the timed search.
     if (vertices.size() > (max_visits - stats.settled) / 4 ||
-        std::none_of(vertices.begin(), vertices.end(), [&](const Vertex& v) {
+        std::none_of(vertices.begin(), vertices.end(), [&](const ApproachVertex& v) {
           tick();
           return v.gate && !v.terminal;
         }))
@@ -606,7 +606,7 @@ void bound_approaches(std::span<Approach> rows,
                       Stats& stats) {
   if (rows[0].nominal == unreachable)
     return;
-  Bounds bounds{rows, links, budget, stats, std::vector<Vertex>(rows.size())};
+  Bounds bounds{rows, links, budget, stats, std::vector<ApproachVertex>(rows.size())};
   bounds.index();
   bounds.nominal_arrivals();
   bounds.mark_gates();
