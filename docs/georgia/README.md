@@ -4,6 +4,8 @@ The opt-in Georgia router searches the directed lanes in a versioned survey. It 
 
 The four maps here are synthetic. Use them to test decisions. They give no authority to drive on the named streets. Production needs independently checked surveys, permits, local signs, exclusion boundaries, device evidence and field trips. The ordinary Valhalla actor and live routing configuration stay in place.
 
+See the [Vake approach sweep and offline replays](results.md#lane-decisions-and-reroutes) for worked examples. The [latency tables](results.md) separate new destinations from repeat requests to the same goal.
+
 ## Try the same turn as a driver and as an eligible taxi
 
 Use CMake 3.18 or later, a C++20 compiler and RapidJSON. The standalone tests also use a C compiler and Python 3.11 or later. The CLI needs OpenSSL Crypto for the optional digest check.
@@ -22,6 +24,12 @@ END
 ```
 
 The car takes the loop. The taxi can enter lane 3 and take the signed right turn. In the third request the taxi has missed the dashed line and must take the loop. Omit `lane` from that fix and the engine asks for lane information if no instruction works for all plausible lanes.
+
+To inspect all 7,200 Vake decisions, generate a local page from the same executable. Open `build-georgia/vake.html` offline. Try 57% and 58% with an eligible taxi in lane 2. Close the turn, switch to a car or remove the lane observation. The page replays recorded results from both searches after checking they agree. The timing chart reads the committed benchmark results.
+
+```sh
+python3 -B test/georgia/replay_vake.py build-georgia/valhalla_georgia > build-georgia/vake.html
+```
 
 | Synthetic map | Cases to check in the field before launch |
 | --- | --- |

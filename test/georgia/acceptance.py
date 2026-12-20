@@ -3,9 +3,11 @@
 import json
 import sys
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from common import HERE, MONDAY, MOTOR, TRUCK, Engine, at, request
+from replay_vake import PROFILES, approach
 
 
 class Georgia(unittest.TestCase):
@@ -139,6 +141,43 @@ class Georgia(unittest.TestCase):
             blocked=[dict(road="tbd")],
             error="generation_mismatch",
         )
+
+    def test_every_percent_of_the_vake_approach(self):
+        totals = Counter()
+        for _, mode, grants in PROFILES:
+            permitted = mode == "bus" or bool(grants)
+            # Each adjacent change needs 3 or 4 seconds at 50 km/h on a 249 m approach.
+            seconds = 4 if mode in ("truck", "bus") else 3
+            span = seconds * 50 / 3.6 / 249.03
+            right = {1: 0.74 - 2 * span, 2: 0.74 - span, 3: 1}
+            straight = {1: 0.68 - span, 2: 1, 3: 0.70 - span}
+            for closed, lane, point, reply, prepared in approach(EXE, mode, grants):
+                fraction = point / 100
+                starts = [lane] if lane else ([1, 2, 3] if permitted else [1, 2])
+                if lane == 3 and not permitted:
+                    expected = "no_route"
+                elif permitted and not closed and all(fraction <= right[i] for i in starts):
+                    expected = "bus-turn"
+                elif all(fraction <= straight[i] for i in starts):
+                    expected = "loop"
+                else:
+                    # Lane 2 always leads straight, even when no single instruction works.
+                    expected = "lane_required" if not lane else "no_route"
+                case = mode, grants, closed, lane, point
+                self.assertEqual(reply, prepared, case)
+                actual = reply.get("error") or reply["steps"][1]["road"]
+                self.assertEqual(actual, expected, case)
+                totals[actual] += 1
+                if "error" in reply:
+                    self.assertNotIn("steps", reply)
+                    continue
+                first = reply["steps"][0]
+                self.assertEqual(first["turn"], "right" if expected == "bus-turn" else "through")
+                self.assertEqual(first["entry_lane"], lane)
+                self.assertEqual(first["exit_lane"], 3 if expected == "bus-turn" else 2)
+                self.assertEqual(first["lanes"][2]["access"], permitted)
+                self.assertTrue(all(not x["active"] or x["access"] for x in first["lanes"]))
+        self.assertEqual(totals, {"bus-turn": 932, "loop": 3302, "no_route": 2078, "lane_required": 888})
 
     def test_saburtalo(self):
         self.use("saburtalo")

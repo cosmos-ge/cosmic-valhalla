@@ -1,6 +1,6 @@
 # What the Georgia router proves
 
-The test question is whether a vehicle can follow the path it receives, including the first turn after a missed instruction. An arrival in lane 1 and an arrival in lane 3 can have different futures even on the same road.
+The [recorded results](results.md) cover lane selection, refusals, timing, memory and offline equivalence. The test question is whether a vehicle can follow the path it receives, including the first turn after a missed instruction. An arrival in lane 1 and an arrival in lane 3 can have different futures even on the same road.
 
 ## Path and timing invariants
 
@@ -73,6 +73,8 @@ for seed in 174250 6524 12458 55513 192117; do
 done
 ```
 
+The Vake acceptance test sweeps 100 positions per lane, including an unknown lane. It varies six motor modes, three additional permissions cases and a turn closure. It computes the expected answer from the dashed spans, the number of required changes and their duration at the posted speed. Each answer must agree with both the ordinary and prepared router. It also checks the reported entry and exit lane, and that a forbidden lane is never active.
+
 The Python oracle enumerates legal changes from the source survey and runs forward Dijkstra. It checks movement targets, lane options, individual change windows, weight and elapsed time. The schedule oracle enumerates alternative paths through timed junctions. On small single-lane cyclic maps, `cycles.py` enumerates paths within each leg and keeps the least weight for each exact arrival at a stop. `corridors.py` checks multi-lane origins and closures. `fixes.py` compares measured and estimated widths on the same observations. `bends.py` exercises the outer lanes of bends beside a second street. The dense tests force residual graph searches, moving origins, disconnected goals and equal-cost ties. The overlay suite compares new closures against the oracle, removes them again, changes the profile and checks the route after reopening. These tests model survey validity and routing correctness separately.
 
 ## Paired benchmark
@@ -112,6 +114,7 @@ for mode in auto taxi bus truck motorcycle moped bicycle pedestrian hiking; do
     --reuse "$work/shared" > "$work/shared-$mode.json"
 done
 python3 -B test/georgia/package_replay.py "$B/valhalla_georgia" "$D/valhalla_georgia" "$work/shared"
+python3 -B test/georgia/truck_control.py "$work/shared" "$work/reference" "$B/test/georgia_compare"
 ```
 
 * The mixed grid combines primary and residential streets, one-way and two-way links, signals, different posted speeds and two-lane arterials. Valhalla builds tiles once. The lane survey uses the same direction, shape, GraphId and way for each link. Valhalla reads traffic signals from the OSM nodes. This survey has no added signal delay and constrains turns per lane. The two solvers can choose different routes.
@@ -121,6 +124,21 @@ python3 -B test/georgia/package_replay.py "$B/valhalla_georgia" "$D/valhalla_geo
 * The harness counts differences in the two ordinary actors’ replies and shapes, decodes returned geometry, checks both endpoints and the presence of manoeuvres, and requires identical encoded Georgia replies and weights with and without preparation. Distance differences measure disagreement. Establishing navigational errors requires an independently surveyed route. Valhalla and the survey solver use different objectives and instruction formats. The comparison cannot establish identical path quality, real arrival times or performance on a phone.
 * `footprint.py` runs two fresh standalone processes on Linux. It reads the current and high-water resident set sizes from `/proc` after 824 auto responses, including the 12 warmups for each workload. The high-water mark includes package verification and parsing. Each process opens only the offline package. The two response digests must match.
 * `incidents.py` measures all nine profiles on a separate two-lane graph with changing signal delays. For each moving fix it asks a separate worker for the clear path. One quarter of probes close its middle road, another quarter add a delay there, and the rest vary the delay on a sampled road. The worker builds a complete destination tree before measurement. Each mode gets 200 measured probes per run. Within each event type a prepared worker and an ordinary worker alternate order and must give equal parsed replies. Report the three types separately. This comparison isolates the effect of the index within the Georgia engine.
+
+The truck control replays the same 800 measured pairs from the shared grid on the two ordinary Valhalla actors. It counts matching replies and shapes with default costs and again with just the newer actor's `low_class_factor` set to 2.5. No timing sample uses this adjustment.
+
+For the Linux ARM64 check, cross-compile `src/georgia` in Release mode with an AArch64 CMake toolchain, RapidJSON and the target OpenSSL Crypto library. Run the offline executables with `qemu-aarch64 -L "$SYSROOT"`. Pass a launcher with that prefix and the ARM64 CLI to `package_replay.py` in place of the standalone x86-64 CLI. Keep the native actor and packer on the host. Compare `replies_sha256` for each topology. Hash the ELF separately since `offline_sha256` then identifies the launcher. Record emulator runs as correctness checks only.
+
+The larger memory check runs separately on the same host with a new directory.
+
+```sh
+taskset -c 4 python3 -B test/georgia/benchmark.py --size 200 --samples 400 \
+  --topology shared --mode auto --tools "$base" \
+  --config "$BACKEND/routing/native/valhalla.json" \
+  --baseline "$work/reference" --candidate "$B/test/georgia_compare" \
+  --reuse "$work/large" > "$work/large.json"
+python3 -B test/georgia/footprint.py "$B/valhalla_georgia" "$D/valhalla_georgia" "$work/large"
+```
 
 ## Regional edge identity
 

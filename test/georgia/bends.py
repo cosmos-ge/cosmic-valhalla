@@ -48,6 +48,7 @@ def bend(angle, width, count, gap, split):
 def run(args):
     rng = random.Random(args.seed)
     stats = Counter()
+    lane_only = Counter()
     observed = Counter()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "survey.json"
@@ -91,6 +92,7 @@ def run(args):
                                     got = engine(q)
                                     other = engine(dict(q, locations=[pos, at("service", 1)]))
                                     if "lane" in pos:
+                                        lane_only[got.get("error", "correct")] += 1
                                         better = dict(pos, lane_count=count)
                                         known = engine(dict(q, locations=[better, at("main", 1)]))
                                         alt = engine(dict(q, locations=[better, at("service", 1)]))
@@ -131,7 +133,12 @@ def run(args):
     assert stats["correct"] > stats.total() // 4 and stats["ambiguous_location"]
     if args.samples >= 20:
         assert observed["resolved"] > 0
-    print(json.dumps(dict(seed=args.seed, fixes=stats.total(), **stats, observed=observed)))
+    assert lane_only["correct"] + observed["resolved"] == observed["correct"]
+    print(
+        json.dumps(
+            dict(seed=args.seed, fixes=stats.total(), **stats, lane_only=lane_only, observed=observed)
+        )
+    )
 
 
 if __name__ == "__main__":
