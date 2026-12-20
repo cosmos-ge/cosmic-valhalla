@@ -1,4 +1,5 @@
 #include "policy.h"
+#include "traffic.h"
 
 #include <algorithm>
 #include <cmath>
@@ -141,6 +142,18 @@ uint32_t change_distance(const Policy& p, const Road& r) {
 }
 } // namespace
 
+int64_t motor_time(const Graph& g, const Road& road, Mode mode, uint32_t length) {
+  // A road-level observation cannot distinguish lanes. Use one reference speed per mode.
+  uint16_t speed = 0;
+  for (Id i = road.first; i < road.limit; ++i) {
+    if (g.lanes[i].access & bit(mode))
+      speed = std::max<uint16_t>(speed, g.lanes[i].speed);
+  }
+  Policy profile{};
+  profile.mode = mode;
+  return travel_ms(road, profile, speed ? speed : road.speed, length);
+}
+
 int64_t minimum_weight(const Road& road, Mode mode) {
   Policy policy{};
   policy.mode = mode;
@@ -163,7 +176,7 @@ bool allowed(const Graph& g, const Policy& p, Id id) {
   if (!eligible(lane, p) || !road.free || road.type == Type::Ferry || road.type == Type::RailFerry ||
       road.has(Flag::TollBooth) || road.has(Flag::Closed) || road.has(Flag::Ford) ||
       road.has(Flag::ViaFerrata) || blocked(p.blocked_lanes, id) ||
-      blocked(p.blocked_roads, lane.road))
+      blocked(p.blocked_roads, lane.road) || (p.traffic && p.traffic->closed[lane.road]))
     return false;
   if (road.type == Type::Motorway && (p.mode == Mode::Moped || p.mode == Mode::Bicycle ||
                                       p.mode == Mode::Pedestrian || p.mode == Mode::Hiking))
@@ -260,12 +273,21 @@ std::optional<Step> evaluate(const Graph& g,
   step.time = step.travel + delay;
   penalty += std::abs(int(entry) - int(exit)) * change_penalty(p.mode);
   step.weight = step.time + penalty + (length ? preference(road, p.mode, step.travel) : 0);
+  // A traffic estimate must never advance the legal clock past a scheduled restriction.
+  if (p.traffic)
+    step.weight += p.traffic->impact(step, p.mode).penalty;
   return step;
 }
 
-bool open_at(const Graph& g, const Policy& p, const Step& s, int64_t arrival, int64_t horizon) {
+bool open_at(const Graph& g,
+             const Policy& p,
+             const Step& s,
+             int64_t arrival,
+             int64_t horizon,
+             int64_t reserve) {
   const auto& road = g.roads[g.lanes[s.entry].road];
-  auto end = arrival + (horizon ? horizon : s.time);
+  // Occupancy is half-open, but an instantaneous turn includes the last possible crossing.
+  auto end = arrival + (horizon ? horizon : std::max<int64_t>(1, s.time) + reserve);
   if (closed(road.closed, p.mode, arrival, end, horizon != 0))
     return false;
   for (auto i = std::min(s.entry, s.exit); i <= std::max(s.entry, s.exit); ++i) {
@@ -275,7 +297,8 @@ bool open_at(const Graph& g, const Policy& p, const Step& s, int64_t arrival, in
   // A turn cannot begin before the approach is traversed. For a one-instant
   // snapshot, keep the sample inside the requested half-open window.
   const auto turn = horizon ? std::min(arrival + s.travel, end - 1) : arrival + s.travel;
-  return s.move == none || !closed(g.moves[s.move].closed, p.mode, turn, end, horizon != 0);
+  const auto turn_end = end + (!horizon && s.time && s.time == s.travel);
+  return s.move == none || !closed(g.moves[s.move].closed, p.mode, turn, turn_end, horizon != 0);
 }
 
 // Bound elapsed time by lane visits, allowing a partial start on each leg.
@@ -306,6 +329,26 @@ int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget) {
   if (q.possible_lanes.empty() && !q.origin_margin)
     limit = std::min(limit, (total + longest) * int64_t(q.locations.size() - 1));
   return limit + 1;
+}
+
+// Every arrival window includes at least the unavoidable reserve on the first road.
+bool destination_conflict(const Graph& g, const Query& q, const Budget& budget, int64_t horizon) {
+  const auto& start = q.locations.front();
+  const auto& end = q.locations.back();
+  if (start.opposite != none || end.opposite != none || start.road == end.road ||
+      g.roads[end.road].closed.empty())
+    return false;
+  Step approach{};
+  approach.road = start.road;
+  approach.start = start.offset;
+  approach.end = g.roads[start.road].length();
+  auto reserve = q.policy.traffic->impact(approach, q.policy.mode).penalty;
+  if (reserve >= horizon)
+    return true;
+  auto latest = std::min(horizon - reserve, trip_bound(g, q, budget));
+  // Each arrival interval intersects [reserve, latest), or contains reserve if latest is smaller.
+  auto at = q.departure * 1000;
+  return closed(g.roads[end.road].closed, q.policy.mode, at + reserve, at + latest, true);
 }
 
 } // namespace valhalla::georgia::detail

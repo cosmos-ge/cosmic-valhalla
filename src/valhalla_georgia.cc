@@ -20,15 +20,16 @@
 
 using namespace valhalla::georgia;
 namespace {
-std::string read_file(const char* path) {
+std::string read_file(const char* path, bool traffic = false) {
+  const auto* reason = traffic ? "invalid_traffic" : "invalid_survey";
   std::ifstream file(path, std::ios::binary | std::ios::ate);
   auto n = file.tellg();
-  if (n <= 0 || n > (256 << 20))
-    throw Error("invalid_survey");
+  if (n <= 0 || n > ((traffic ? 64 : 256) << 20))
+    throw Error(reason);
   std::string data(static_cast<size_t>(n), '\0');
   file.seekg(0);
   if (!file.read(data.data(), n))
-    throw Error("invalid_survey");
+    throw Error(reason);
   return data;
 }
 
@@ -75,6 +76,8 @@ int run(int argc, char** argv) {
   Permissions permissions{};
   Settings settings{};
   const char* tiles = nullptr;
+  const char* traffic = nullptr;
+  auto& release = settings.traffic_release;
   bool once = false;
   bool stats = false, check = false, manifest = false, prepare = false;
   if (argc < 2)
@@ -91,9 +94,16 @@ int run(int argc, char** argv) {
       settings.generation = argv[++i];
     else if (arg == "--tiles" && i + 1 < argc - 1)
       tiles = argv[++i];
-    else if (arg == "--package-sha256" && i + 1 < argc - 1)
-      settings.verify_package = verifier(argv[++i]);
-    else if (arg == "--tile-manifest")
+    else if (arg == "--traffic" && !traffic && i + 1 < argc - 1)
+      traffic = argv[++i];
+    else if (arg == "--traffic-layout" && release.layout.empty() && i + 1 < argc - 1)
+      release.layout = argv[++i];
+    else if (arg == "--traffic-source-sha256" && release.source_sha256.empty() && i + 1 < argc - 1)
+      release.source_sha256 = argv[++i];
+    else if (arg == "--package-sha256" && !settings.verify_package && i + 1 < argc - 1) {
+      release.package_sha256 = argv[++i];
+      settings.verify_package = verifier(release.package_sha256);
+    } else if (arg == "--tile-manifest")
       manifest = true;
     else if (arg == "--check")
       check = true;
@@ -106,7 +116,14 @@ int run(int argc, char** argv) {
     else
       throw Error("bad_option");
   }
+  if (traffic &&
+      (!settings.verify_package || release.layout.empty() || release.source_sha256.empty()))
+    throw Error("traffic_release_required");
+  if (!traffic && (!release.layout.empty() || !release.source_sha256.empty()))
+    throw Error("bad_option");
   auto router = open_router(read_file(argv[argc - 1]), settings, tiles);
+  if (traffic)
+    router.set_traffic(read_file(traffic, true));
   if (manifest) {
     if (!tiles)
       throw Error("native_tiles_required");

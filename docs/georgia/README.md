@@ -4,7 +4,7 @@ The opt-in Georgia router searches the directed lanes in a versioned survey. It 
 
 The four maps here are synthetic. Use them to test decisions. They give no authority to drive on the named streets. Production needs independently checked surveys, permits, local signs, exclusion boundaries, device evidence and field trips. The ordinary Valhalla actor and live routing configuration stay in place.
 
-See the [Vake approach sweep and offline replays](results.md#lane-decisions-and-reroutes) for worked examples. The [latency tables](results.md) separate new destinations from repeat requests to the same goal.
+See the [Vake approach sweep and offline replays](results.md#lane-decisions-and-reroutes) for worked examples. The [latency tables](results.md) separate new destinations from repeat requests to the same goal. [Replay a queue and a masked closure](traffic.md) to see when an eligible taxi can still detour.
 
 ## Try the same turn as a driver and as an eligible taxi
 
@@ -64,7 +64,7 @@ Supply `version` 1, exact `generation`, `mode`, `departure` in integer Unix seco
 * In `detail`, `shape` is an array of longitude, latitude pairs. `steps` reference shared inclusive vertex indices. `navigation` sends `polyline6` and `sections` of [road, last vertex, optional directed edge ID]. It combines compatible straight sections and preserves decision points. An unverified synthetic binding is marked `unbound`. Never use those edge IDs as proof of a tile match.
 * `entry_lane: null` means the lane was unobserved. Use `recommended_entry_lane` only for planning. When `lane_options` is present, select the variant for the observed lane or retain the common instruction. Where measured, `left_cm` and `right_cm` give each lane's signed boundaries. `lanes` distinguishes surveyed arrows, access on that section and active exits for the selected route. Inactive arrows confer no permission to turn. `after_m`, `by_m` and `latest_start_m` are measured from the start of the step. Never interpolate a change across a solid line.
 * `limits` on a motor step contains the applicable surveyed dimension or load limits. `hazmat: false` records a prohibition. The `time_restriction` warning flags a rule on a used road, lane or movement that applies to the selected mode. A road that is open for this trip may close later.
-* `time_ms` estimates elapsed time. `weight_ms` includes additional routing costs, such as lane changes, U-turns, rough surfaces and difficult crossings. Display the former as the ETA. Warnings and elevation totals are derived from the survey. Travel speeds and manoeuvre distances are conservative test assumptions awaiting calibration.
+* `time_ms` estimates elapsed time. `weight_ms` includes additional routing costs, such as lane changes, U-turns, rough surfaces and difficult crossings. For a [traffic replay](traffic.md), show `time_ms` as the base estimate and `traffic.reserved_time_ms` as the travel time including the estimated queue. `weight_ms` is only for ranking routes. Warnings and elevation totals are derived from the survey. Travel speeds and manoeuvre distances are conservative test assumptions awaiting calibration.
 
 | Mode | Additional rules |
 | --- | --- |

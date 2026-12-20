@@ -1,4 +1,5 @@
 #include "policy.h"
+#include "traffic.h"
 
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
@@ -153,6 +154,7 @@ void write_changes(Writer& w, const Graph& g, const Query& q, const Step& s, con
 struct Arrival {
   int64_t latest;
   std::vector<int64_t> earlier;
+  int64_t reserve = 0;
 };
 
 bool lane_access(const Graph& g, const Query& q, const Step& s, Id id, const Arrival& at) {
@@ -160,10 +162,10 @@ bool lane_access(const Graph& g, const Query& q, const Step& s, Id id, const Arr
     return allowed(g, q.policy, id);
   // A lane can clear the section before a slower neighbour reaches a timed closure.
   auto stay = evaluate(g, q.policy, id, id, s.start, s.end);
-  if (!stay || !open_at(g, q.policy, *stay, at.latest))
+  if (!stay || !open_at(g, q.policy, *stay, at.latest, 0, at.reserve))
     return false;
   for (auto delta : at.earlier)
-    if (!open_at(g, q.policy, *stay, at.latest + delta))
+    if (!open_at(g, q.policy, *stay, at.latest + delta, 0, at.reserve))
       return false;
   return true;
 }
@@ -540,6 +542,7 @@ std::string serialize(const Graph& g, const Query& q, const Plan& plan, const Bu
   std::vector<size_t> ends;
   ends.reserve(plan.steps.size());
   int64_t time = 0, weight = 0, length = 0;
+  Traffic::Impact totals;
   double climb = 0, drop = 0;
   size_t count = 0;
   for (const auto& s : plan.steps) {
@@ -592,6 +595,11 @@ std::string serialize(const Graph& g, const Query& q, const Plan& plan, const Bu
     }
     time += s.time;
     weight += s.weight;
+    if (q.policy.traffic) {
+      auto part = q.policy.traffic->impact(s, q.policy.mode);
+      totals.penalty += part.penalty;
+      totals.covered += part.covered;
+    }
     double fraction = double(s.end - s.start) / road.length();
     climb += road.up * fraction;
     drop += road.down * fraction;
@@ -609,6 +617,26 @@ std::string serialize(const Graph& g, const Query& q, const Plan& plan, const Bu
   w.Int64(time);
   w.Key("weight_ms");
   w.Int64(weight);
+  if (q.policy.traffic) {
+    const auto& traffic = *q.policy.traffic;
+    w.Key("traffic");
+    w.StartObject();
+    w.Key("as_of_ms");
+    w.Int64(traffic.as_of);
+    w.Key("oldest_ms");
+    w.Int64(traffic.oldest);
+    w.Key("expires_ms");
+    w.Int64(traffic.expires);
+    w.Key("penalty_ms");
+    w.Int64(totals.penalty);
+    w.Key("reserved_time_ms");
+    w.Int64(time + totals.penalty);
+    w.Key("covered_m");
+    w.Double(totals.covered / 1000.);
+    w.Key("unknown_m");
+    w.Double((length - totals.covered) / 1000.);
+    w.EndObject();
+  }
   w.Key("ascent_m");
   w.Double(climb);
   w.Key("descent_m");
@@ -624,6 +652,8 @@ std::string serialize(const Graph& g, const Query& q, const Plan& plan, const Bu
       budget.check();
     auto& step = plan.steps[i];
     run.add(step);
+    if (q.policy.traffic)
+      arrival.reserve += q.policy.traffic->impact(step, q.policy.mode).penalty;
     if (i)
       arrival.latest += plan.steps[i - 1].time;
     bool last = i + 1 == plan.steps.size();

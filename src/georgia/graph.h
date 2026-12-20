@@ -221,6 +221,7 @@ struct Graph {
   Ring points;
   std::vector<uint32_t> offsets;
   std::string generation;
+  TrafficRelease traffic_release;
   Tiles tiles;
   Binding binding = Binding::Unbound;
   bool synthetic = true;
@@ -263,6 +264,8 @@ struct Fix {
   bool reroute = false;
 };
 
+struct Traffic;
+
 struct Policy {
   Mode mode;
   Permissions permissions;
@@ -272,6 +275,7 @@ struct Policy {
   uint16_t difficulty = 1;
   std::vector<Id> blocked_roads, blocked_lanes, blocked_moves;
   std::vector<std::pair<Id, uint32_t>> delays;
+  std::shared_ptr<const Traffic> traffic;
   bool operator==(const Policy&) const = default;
 };
 
@@ -308,7 +312,11 @@ struct Plan {
 };
 
 std::shared_ptr<Graph> load(std::string_view json, const Settings& settings, bool native = false);
-Query parse(const Graph& g, std::string_view request, Permissions permissions, Budget& budget);
+Query parse(const Graph& g,
+            std::string_view request,
+            Permissions permissions,
+            Budget& budget,
+            std::shared_ptr<const Traffic> traffic = {});
 uint32_t distance(Point a, Point b);
 double bearing(Point a, Point b);
 Point interpolate(Point a, Point b, double fraction);

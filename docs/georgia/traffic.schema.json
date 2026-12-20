@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cosmic Valhalla Georgia v1 offline traffic replay",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,80}$"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "ms": {"type": "integer", "minimum": 1577836800000, "maximum": 4102444800000},
+    "stamp": {"type": "integer", "minimum": 1, "maximum": 4102444800000},
+    "sectionId": {"type": "integer", "minimum": 100000, "maximum": 9223372036854775807},
+    "signedId": {
+      "oneOf": [
+        {"$ref": "#/$defs/sectionId"},
+        {"type": "integer", "minimum": -9223372036854775807, "maximum": -100000}
+      ]
+    },
+    "fraction": {"type": "number", "minimum": 0, "maximum": 1},
+    "point": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["road", "from", "to"],
+      "properties": {
+        "road": {"$ref": "#/$defs/id"},
+        "from": {"$ref": "#/$defs/fraction"},
+        "to": {"$ref": "#/$defs/fraction"}
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section", "one", "rank", "shape", "forward", "reverse"],
+      "properties": {
+        "section": {"$ref": "#/$defs/sectionId"},
+        "one": {"type": "integer", "minimum": -1, "maximum": 1},
+        "rank": {"type": "integer", "minimum": 0, "maximum": 5},
+        "shape": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 128},
+        "forward": {"type": "array", "items": {"$ref": "#/$defs/span"}, "minItems": 1, "maxItems": 32},
+        "reverse": {"type": "array", "items": {"$ref": "#/$defs/span"}, "minItems": 0, "maxItems": 32}
+      },
+      "if": {"properties": {"one": {"const": 0}}},
+      "then": {"properties": {"reverse": {"minItems": 1}}},
+      "else": {"properties": {"reverse": {"maxItems": 0}}}
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "layout", "source_sha256", "package_sha256", "generation", "sections"],
+      "properties": {
+        "version": {"const": 1},
+        "layout": {"type": "string", "pattern": "^eyes1-[0-9a-f]{16}$"},
+        "source_sha256": {"$ref": "#/$defs/digest"},
+        "package_sha256": {"$ref": "#/$defs/digest"},
+        "generation": {"$ref": "#/$defs/id"},
+        "sections": {"type": "array", "items": {"$ref": "#/$defs/section"}, "minItems": 1, "maxItems": 500000}
+      }
+    },
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "section", "side", "band", "captured_ms", "provider_ms", "usable_ms", "ratio", "kmh"],
+      "properties": {
+        "source": {"enum": ["google", "google-tile", "yandex", "yandex-tile", "waze", "mapbox", "mapbox-tile"]},
+        "section": {"$ref": "#/$defs/sectionId"},
+        "side": {"enum": ["whole", "forward", "reverse"]},
+        "band": {"type": "integer", "minimum": 1, "maximum": 5},
+        "captured_ms": {"$ref": "#/$defs/stamp"},
+        "provider_ms": {"anyOf": [{"$ref": "#/$defs/stamp"}, {"type": "null"}]},
+        "usable_ms": {"$ref": "#/$defs/stamp"},
+        "ratio": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 5}, {"type": "null"}]},
+        "kmh": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 350}, {"type": "null"}]}
+      }
+    },
+    "feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "band", "observed_ms"],
+      "properties": {
+        "id": {"$ref": "#/$defs/signedId"},
+        "band": {"type": "integer", "minimum": 1, "maximum": 5},
+        "observed_ms": {"$ref": "#/$defs/stamp"}
+      }
+    },
+    "closure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "checked_ms"],
+      "properties": {"id": {"$ref": "#/$defs/signedId"}, "checked_ms": {"$ref": "#/$defs/stamp"}}
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "layout",
+        "source_sha256",
+        "as_of_ms",
+        "network_traffic",
+        "fresh_observations",
+        "waze_closures"
+      ],
+      "properties": {
+        "version": {"const": 1},
+        "layout": {"type": "string", "pattern": "^eyes1-[0-9a-f]{16}$"},
+        "source_sha256": {"$ref": "#/$defs/digest"},
+        "as_of_ms": {"$ref": "#/$defs/ms"},
+        "network_traffic": {"type": "array", "items": {"$ref": "#/$defs/reading"}, "minItems": 0, "maxItems": 1000000},
+        "fresh_observations": {"type": "array", "items": {"$ref": "#/$defs/feed"}, "minItems": 0, "maxItems": 1000000},
+        "waze_closures": {"type": "array", "items": {"$ref": "#/$defs/closure"}, "minItems": 0, "maxItems": 1000000}
+      }
+    },
+    "notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["road", "observed_ms"],
+      "properties": {"road": {"$ref": "#/$defs/id"}, "observed_ms": {"$ref": "#/$defs/ms"}}
+    },
+    "reopen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "previous_sha256", "reopened"],
+      "properties": {
+        "version": {"const": 1},
+        "previous_sha256": {"$ref": "#/$defs/digest"},
+        "reopened": {"type": "array", "items": {"$ref": "#/$defs/notice"}, "minItems": 1, "maxItems": 250000}
+      }
+    },
+    "penalty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["road", "from", "to", "observed_ms", "penalty_ms"],
+      "properties": {
+        "road": {"$ref": "#/$defs/id"},
+        "from": {"$ref": "#/$defs/fraction"},
+        "to": {"$ref": "#/$defs/fraction"},
+        "observed_ms": {"$ref": "#/$defs/ms"},
+        "penalty_ms": {"type": "integer", "minimum": 0, "maximum": 7200000},
+        "reference_kph": {"type": "integer", "minimum": 1, "maximum": 130}
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "layout",
+        "source_sha256",
+        "package_sha256",
+        "generation",
+        "as_of_ms",
+        "closures",
+        "penalties"
+      ],
+      "properties": {
+        "version": {"const": 1},
+        "layout": {"type": "string", "pattern": "^eyes1-[0-9a-f]{16}$"},
+        "source_sha256": {"$ref": "#/$defs/digest"},
+        "package_sha256": {"$ref": "#/$defs/digest"},
+        "generation": {"$ref": "#/$defs/id"},
+        "as_of_ms": {"$ref": "#/$defs/ms"},
+        "closures": {"type": "array", "items": {"$ref": "#/$defs/notice"}, "minItems": 0, "maxItems": 250000},
+        "penalties": {"type": "array", "items": {"$ref": "#/$defs/penalty"}, "minItems": 0, "maxItems": 500000},
+        "reopened": {"type": "array", "items": {"$ref": "#/$defs/notice"}, "minItems": 0, "maxItems": 250000}
+      }
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/bindings"},
+    {"$ref": "#/$defs/frame"},
+    {"$ref": "#/$defs/reopen"},
+    {"$ref": "#/$defs/snapshot"}
+  ]
+}

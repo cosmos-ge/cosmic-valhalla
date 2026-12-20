@@ -14,6 +14,7 @@ constexpr int64_t change_penalty(Mode mode) {
 }
 
 int64_t minimum_weight(const Road& road, Mode mode);
+int64_t motor_time(const Graph& g, const Road& road, Mode mode, uint32_t length);
 bool eligible(const Lane& lane, const Policy& p);
 bool allowed(const Graph& g, const Policy& p, Id lane);
 bool permitted_turn(const Movement& move, const Policy& p, Id id);
@@ -26,7 +27,13 @@ std::optional<Step> evaluate(const Graph& g,
                              uint32_t end,
                              Id movement = none,
                              uint32_t margin = 0);
-bool open_at(const Graph& g, const Policy& p, const Step& step, int64_t arrival, int64_t horizon = 0);
+bool open_at(const Graph& g,
+             const Policy& p,
+             const Step& step,
+             int64_t arrival,
+             int64_t horizon = 0,
+             int64_t reserve = 0);
 int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget);
+bool destination_conflict(const Graph& g, const Query& q, const Budget& budget, int64_t horizon);
 } // namespace valhalla::georgia::detail
 #endif

@@ -43,6 +43,8 @@ The CLI reads one request per line. `--prepare` prepares the exact policy whenev
 
 The `tile_binding` response is `native` for an actor that checked the local tiles, `package` for a verified graph carrying both a tile manifest and complete edge bindings, and `unbound` for standalone fixtures without that evidence. A signed synthetic package remains synthetic. The offline engine has no access to the original tile store.
 
+For a [traffic replay](traffic.md), open a separate worker with the approved lane, extract and layout pins. Reconcile the previous closure set before installing a snapshot, including after restart. The traffic reader and the ordinary route request parser have different trust boundaries.
+
 ## Failure policy and bounds
 
 | Response | Host action |

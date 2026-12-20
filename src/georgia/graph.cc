@@ -259,6 +259,8 @@ std::shared_ptr<Graph> load(std::string_view json, const Settings& settings, boo
   in.require(in.text(in.get(doc, "country")) == "GE");
   auto g = std::make_shared<Graph>();
   g->generation = in.id(in.get(doc, "generation"));
+  if (settings.verify_package)
+    g->traffic_release = settings.traffic_release;
   g->synthetic = in.choice<int>(in.get(doc, "kind"), std::array{"synthetic", "survey"}) == 0;
   if (g->synthetic && !settings.allow_synthetic)
     throw Error("synthetic_disabled");

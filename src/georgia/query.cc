@@ -1,5 +1,6 @@
 #include "input.h"
 #include "policy.h"
+#include "traffic.h"
 
 namespace valhalla::georgia::detail {
 namespace {
@@ -72,7 +73,11 @@ void block(const Graph& g, Policy& policy, const Json& j) {
 }
 } // namespace
 
-Query parse(const Graph& g, std::string_view request, Permissions permissions, Budget& budget) {
+Query parse(const Graph& g,
+            std::string_view request,
+            Permissions permissions,
+            Budget& budget,
+            std::shared_ptr<const Traffic> traffic) {
   auto doc = request_input.read(request, 64u << 10);
   request_input.fields(doc, {"version", "generation", "mode", "departure", "arrive_by", "language",
                              "format", "locations", "reroute", "vehicle", "truck", "step_free",
@@ -99,6 +104,13 @@ Query parse(const Graph& g, std::string_view request, Permissions permissions, B
   auto& policy = q.policy;
   policy.mode = request_input.choice<Mode>(request_input.get(doc, "mode"), modes);
   policy.permissions = permissions;
+  if (traffic && policy.mode != Mode::Pedestrian && policy.mode != Mode::Hiking &&
+      policy.mode != Mode::Bicycle) {
+    const auto departure = q.departure * 1000;
+    if (departure < traffic->as_of || departure >= traffic->expires)
+      throw Error("stale_traffic");
+    policy.traffic = std::move(traffic);
+  }
   request_input.require((policy.mode == Mode::Truck) == doc.HasMember("truck"));
   if (doc.HasMember("vehicle")) {
     request_input.require(policy.mode == Mode::Bus || policy.mode == Mode::Auto ||

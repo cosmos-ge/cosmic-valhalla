@@ -85,12 +85,14 @@ def diamond(rng):
     return survey(roads)
 
 
-def enumerate_trips(data, q):
+def enumerate_trips(data, q, penalties=None):
     mode = q["mode"]
     roads = {r["id"]: r for r in data["roads"]}
     paths = set()
 
-    def step(key, start, history):
+    def step(key, start, history, reserve):
+        if penalties:
+            reserve += penalties.get(key, 0)
         r = roads[key]
         channel = r["lanes"][0]
         speed = min(r["speed_kph"], CAP.get(mode, 36))
@@ -103,14 +105,15 @@ def enumerate_trips(data, q):
         arrive = start + travel
         for link in channel["to"] or [None]:
             end = arrive + (link["delay_s"] * 1000 if link else 0)
-            if denied(r, mode, start, end) or denied(channel, mode, start, end):
+            latest = end + reserve
+            if denied(r, mode, start, latest) or denied(channel, mode, start, latest):
                 continue
             if link is None:
-                paths.add((end - q["departure"] * 1000, history + (key,)))
-            elif not denied(link, mode, arrive, end):
-                step(link["road"], end, history + (key,))
+                paths.add((latest - q["departure"] * 1000, history + (key,)))
+            elif not denied(link, mode, arrive, latest + (end == arrive)):
+                step(link["road"], end, history + (key,), reserve)
 
-    step("in", q["departure"] * 1000, ())
+    step("in", q["departure"] * 1000, (), 0)
     return paths
 
 

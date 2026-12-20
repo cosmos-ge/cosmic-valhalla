@@ -9,6 +9,16 @@ if(Python3_Interpreter_FOUND AND TARGET valhalla_georgia)
              COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/${suite}.py
                      $<TARGET_FILE:valhalla_georgia>)
   endforeach()
+  add_test(NAME georgia_traffic_inputs
+           COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/traffic_inputs.py)
+  get_target_property(georgia_cli_flags valhalla_georgia COMPILE_DEFINITIONS)
+  if("GEORGIA_OPENSSL=1" IN_LIST georgia_cli_flags)
+    add_test(NAME georgia_traffic
+             COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/traffic.py
+                     $<TARGET_FILE:valhalla_georgia>)
+  else()
+    message(STATUS "OpenSSL Crypto absent. Traffic CLI digest tests unavailable.")
+  endif()
   add_test(NAME georgia_indexed_oracle
            COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py
                    $<TARGET_FILE:valhalla_georgia> --indexed)

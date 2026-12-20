@@ -6,10 +6,33 @@ import re
 from jsonschema import Draft202012Validator
 
 from common import ALL, HERE, TRUCK, at, request
+import traffic_inputs as inputs
+
+
+def check_traffic_schema(root):
+    schema = json.loads((root / "docs/georgia/traffic.schema.json").read_bytes())
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    for data, mapping, frame in (inputs.district(), inputs.example()):
+        frame["network_traffic"].append(inputs.observation(band=5))
+        snapshot = inputs.project(inputs.file_bytes(data), mapping, frame)
+        notices = dict(version=1, previous_sha256="e" * 64, reopened=snapshot["closures"])
+        for packet in (mapping, frame, snapshot, notices):
+            validator.validate(packet)
+            assert not validator.is_valid(dict(packet, version=2))
+            assert not validator.is_valid(dict(packet, unrecognized=True))
+        assert not validator.is_valid(dict(frame, network_traffic=[inputs.observation(side="left")]))
+        assert not validator.is_valid(dict(snapshot, as_of_ms=inputs.NOW // 1000))
+        assert not validator.is_valid(dict(snapshot, source_sha256="wrong"))
+        first = mapping["sections"][0]
+        assert not validator.is_valid(dict(mapping, sections=[dict(first, one=0, reverse=[])]))
+        assert not validator.is_valid(dict(notices, reopened=[]))
+    print("Georgia traffic v1 bindings, frame, snapshot and reopening notice validated")
 
 
 def main():
     root = HERE.parents[1]
+    check_traffic_schema(root)
     schema = json.loads((root / "docs/georgia/v1.schema.json").read_bytes())
     Draft202012Validator.check_schema(schema)
     check = Draft202012Validator(schema)
@@ -57,6 +80,7 @@ def main():
         q["locations"] = list(q["locations"])
         check.validate(q)
         assert not check.is_valid(dict(q, taxi_through=True))
+        assert not check.is_valid(dict(q, traffic={}))
         assert not check.is_valid(dict(q, blocked=[dict(road="hut", to="ridge")]))
         assert not check.is_valid(dict(q, locations=[at("hut")]))
         assert not check.is_valid(dict(q, departure=None))

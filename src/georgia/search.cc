@@ -1,5 +1,6 @@
 #include "search.h"
 #include "policy.h"
+#include "traffic.h"
 
 #include <algorithm>
 #include <queue>
@@ -78,10 +79,15 @@ bool converge(const Graph& g,
   return true;
 }
 
-bool open_for_all(const Graph& g, const Query& q, const Step& s, int64_t at, const Offsets& offsets) {
-  return open_at(g, q.policy, s, at) &&
+bool open_for_all(const Graph& g,
+                  const Query& q,
+                  const Step& s,
+                  int64_t at,
+                  const Offsets& offsets,
+                  int64_t reserve = 0) {
+  return open_at(g, q.policy, s, at, 0, reserve) &&
          std::all_of(offsets.begin(), offsets.end(),
-                     [&](int64_t delta) { return open_at(g, q.policy, s, at + delta); });
+                     [&](int64_t delta) { return open_at(g, q.policy, s, at + delta, 0, reserve); });
 }
 
 // Parallel approaches must share an instruction and sign until they merge.
@@ -149,13 +155,14 @@ struct State {
   uint32_t margin = 0;
   Id history = none;
   uint64_t traversed = 0;
+  int64_t reserve = 0;
   bool operator==(const State&) const = default;
 };
 struct Hash {
   size_t operator()(const State& s) const {
     return (size_t(s.entry) * 23 + s.leg) * 65537 + s.offset + size_t(s.instant) * 179 +
            s.timing * 71 + s.possible * 997 + s.margin + size_t(s.history) * 43 +
-           size_t(s.traversed) * 131;
+           size_t(s.traversed) * 131 + size_t(s.reserve) * 283;
   }
 };
 struct Node {
@@ -403,8 +410,9 @@ bool valid_at(const Graph& g,
               const Plan& plan,
               const Budget& budget,
               Id* conflict = nullptr,
-              bool check_laps = true) {
-  int64_t at = q.departure * 1000;
+              bool check_laps = true,
+              bool with_traffic = false) {
+  int64_t at = q.departure * 1000, reserve = 0;
   Offsets offsets;
   std::unordered_multimap<Id, std::pair<size_t, int64_t>> history;
   for (size_t i = 0; i < plan.steps.size(); ++i) {
@@ -435,21 +443,24 @@ bool valid_at(const Graph& g,
       }
       history.emplace(s.road, std::pair{i, at});
     }
+    if (with_traffic)
+      reserve += q.policy.traffic->impact(s, q.policy.mode).penalty;
     if (i < plan.options.size()) {
       for (auto option : plan.options[i]) {
         auto variant = evaluate(g, q.policy, option.entry, option.exit, s.start, s.end,
                                 option.movement, s.margin);
-        if (!variant || !open_at(g, q.policy, *variant, at))
+        if (!variant || !open_at(g, q.policy, *variant, at, 0, reserve))
           return false;
         if (variant->time != s.time)
           offsets.push_back(variant->time - s.time);
       }
-    } else if (!open_for_all(g, q, s, at, offsets)) {
+    } else if (!open_for_all(g, q, s, at, offsets, reserve)) {
       return false;
     }
     at += s.time;
   }
-  return !q.arrival_limit || at - q.departure * 1000 < q.arrival_limit;
+  return (!q.arrival_limit || at + reserve - q.departure * 1000 < q.arrival_limit) &&
+         (!reserve || at + reserve < g.valid_until * 1000);
 }
 
 enum class Schedule : uint8_t { Ignore, Departure, Fixed, Earliest, Deadline, Clock };
@@ -522,6 +533,56 @@ private:
   std::unordered_map<Id, uint32_t> index;
 };
 
+// Truncated reverse Dijkstra bounds remaining travel plus queues even on a partial search.
+std::vector<int64_t>
+reserved_suffix(const Graph& g, const Query& q, const Budget& budget, Stats& stats) {
+  using Item = std::pair<int64_t, Id>;
+  std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pending;
+  std::vector<int64_t> distance(g.lanes.size(), infinity);
+  auto relax = [&](const Step& step, int64_t tail) {
+    auto ms = tail + step.time + q.policy.traffic->impact(step, q.policy.mode).penalty;
+    if (ms < distance[step.entry]) {
+      distance[step.entry] = ms;
+      pending.emplace(ms, step.entry);
+    }
+  };
+  directions(g, q.locations.back(), [&](const Position& target) {
+    const auto& r = g.roads[target.road];
+    for (Id entry = r.first; entry < r.limit; ++entry)
+      for (Id exit = r.first; exit < r.limit; ++exit)
+        if (target.lane == none || target.lane == exit)
+          if (auto s = evaluate(g, q.policy, entry, exit, 0, target.offset))
+            relax(*s, 0);
+  });
+  const auto limit = stats.settled + (max_visits - stats.settled) / 8;
+  size_t work = 0;
+  while (!pending.empty()) {
+    auto [ms, id] = pending.top();
+    if (stats.settled >= limit || pending.size() >= max_visits / 4) {
+      // Only the minimum pending distance is guaranteed for unsettled lanes.
+      for (auto& d : distance)
+        d = std::min(d, ms);
+      break;
+    }
+    pending.pop();
+    if (++work % 256 == 0)
+      budget.check();
+    if (ms != distance[id])
+      continue;
+    visit(stats, budget);
+    for (auto m : g.lanes[id].incoming) {
+      if (++work % 256 == 0)
+        budget.check();
+      auto exit = g.moves[m].from;
+      const auto& r = g.roads[g.lanes[exit].road];
+      for (Id entry = r.first; entry < r.limit; ++entry)
+        if (auto s = evaluate(g, q.policy, entry, exit, 0, r.length(), m))
+          relax(*s, ms);
+    }
+  }
+  return distance;
+}
+
 struct Repair {
   const IndexedSearch& index;
   bool capped = false;
@@ -534,7 +595,9 @@ Plan forward(const Graph& g,
              Schedule schedule,
              int64_t horizon = 0,
              Repair* repair = nullptr,
-             const std::unordered_set<Id>* watched = nullptr) {
+             const std::unordered_set<Id>* watched = nullptr,
+             bool with_traffic = false,
+             std::span<const int64_t> reserved = {}) {
   using Key = std::tuple<Cost, Cost, Id>;
   std::priority_queue<Key, std::vector<Key>, std::greater<Key>> queue;
   std::vector<Node> nodes;
@@ -615,24 +678,50 @@ Plan forward(const Graph& g,
           repair && s.move != none
               ? repair->index.distance_to_goal(next.entry)
               : Cost(optimistic(g, g.lanes[next.entry].road, next.offset, q.locations.back()));
+      auto elapsed_bound = suffix.ms;
+      if (!reserved.empty() && s.move != none && leg + 2 == q.locations.size()) {
+        suffix.ms = std::max(suffix.ms, reserved[next.entry]);
+        // The first pass scores congestion but tests deadlines on the nominal clock.
+        if (with_traffic)
+          elapsed_bound = suffix.ms;
+      }
       if (suffix == infinity)
         return;
       auto bound = weight + suffix;
-      if (horizon && node.elapsed + s.time + suffix.ms >= horizon)
+      // A later arrival can catch an opening, but a queue grants no access.
+      auto elapsed = node.elapsed + s.time;
+      if (with_traffic) {
+        auto extra = q.policy.traffic->impact(s, q.policy.mode).penalty;
+        if (clocked)
+          next.reserve = node.state.reserve + extra;
+        else
+          elapsed += extra;
+      }
+      if (horizon && elapsed + next.reserve + elapsed_bound >= horizon)
         return;
       if (clocked) {
         if (!cycles.advance(node.state, s, next))
           return;
         next.timing = node.state.timing;
         if (node.state.possible) {
+          if (next.reserve) {
+            for (const auto& option : choices) {
+              auto variant = evaluate(g, q.policy, option.entry, option.exit, s.start, s.end,
+                                      option.movement, s.margin);
+              if (!variant ||
+                  !open_at(g, q.policy, *variant, q.departure * 1000 + node.elapsed, 0, next.reserve))
+                return;
+            }
+          }
           if (!earlier.empty()) {
             next.timing = arrivals.size();
             arrivals.push_back(std::move(earlier));
           }
-        } else if (!open_for_all(g, q, s, q.departure * 1000 + node.elapsed, arrivals[next.timing])) {
+        } else if (!open_for_all(g, q, s, q.departure * 1000 + node.elapsed, arrivals[next.timing],
+                                 next.reserve)) {
           return;
         }
-        next.instant = node.elapsed + s.time;
+        next.instant = elapsed;
         if (watched) {
           next.history = node.state.history;
           if (watched->contains(s.road)) {
@@ -655,7 +744,7 @@ Plan forward(const Graph& g,
         }
       }
       auto found = settled.find(next);
-      if (found != settled.end() && (!deadline || node.elapsed + s.time >= found->second))
+      if (found != settled.end() && (!deadline || elapsed >= found->second))
         return;
       if (schedule == Schedule::Departure && !open_at(g, q.policy, s, q.departure * 1000, 1))
         return;
@@ -670,11 +759,35 @@ Plan forward(const Graph& g,
         options.push_back(std::move(choices));
       }
       queue.emplace(deadline ? weight : bound, -weight, nodes.size());
-      nodes.push_back({next, id, node.elapsed + s.time, s, option});
+      nodes.push_back({next, id, elapsed, s, option});
     };
     expand_choices(g, q, node, clocked, enqueue);
   }
   return {};
+}
+
+Plan timed_search(const Graph& g,
+                  const Query& q,
+                  const Budget& budget,
+                  Stats& stats,
+                  int64_t horizon,
+                  bool with_traffic) {
+  // Track histories only where equal-clock dominance produced a forbidden lap.
+  std::unordered_set<Id> watched;
+  std::vector<int64_t> reserved;
+  if (with_traffic && destination_conflict(g, q, budget, horizon))
+    return {};
+  if (q.policy.traffic)
+    reserved = reserved_suffix(g, q, budget, stats);
+  for (;;) {
+    auto plan = forward(g, q, budget, stats, Schedule::Clock, horizon, nullptr,
+                        watched.empty() ? nullptr : &watched, with_traffic, reserved);
+    Id conflict = none;
+    if (valid_at(g, q, plan, budget, &conflict, true, with_traffic))
+      return plan;
+    if (conflict == none || !watched.insert(conflict).second)
+      throw Error("invalid_plan");
+  }
 }
 
 void apply_calendar(const Graph& g, const Query& q, const Budget& budget, Stats& stats, Plan& best) {
@@ -707,17 +820,7 @@ void apply_calendar(const Graph& g, const Query& q, const Budget& budget, Stats&
     best = forward(g, q, budget, stats, limited ? Schedule::Earliest : Schedule::Fixed, horizon);
     // The earliest feasible route need not be the preferred route.
     if (!best.steps.empty() && (limited || !valid_at(g, q, best, budget))) {
-      // Track histories only where equal-clock dominance produced a forbidden lap.
-      std::unordered_set<Id> watched;
-      for (;;) {
-        best = forward(g, q, budget, stats, Schedule::Clock, horizon, nullptr,
-                       watched.empty() ? nullptr : &watched);
-        Id conflict = none;
-        if (valid_at(g, q, best, budget, &conflict))
-          break;
-        if (conflict == none || !watched.insert(conflict).second)
-          throw Error("invalid_plan");
-      }
+      best = timed_search(g, q, budget, stats, horizon, false);
     }
     if (best.steps.empty())
       best = std::move(incumbent);
@@ -931,6 +1034,18 @@ Plan Tree::attempt(const Graph& g,
     best = ordinary();
   }
   apply_calendar(g, q, budget, stats, best);
+  if (q.policy.traffic && !best.steps.empty() &&
+      !valid_at(g, q, best, budget, nullptr, false, true)) {
+    stats.scheduled_search = true;
+    auto limit = (g.valid_until - q.departure) * 1000;
+    if (q.arrival_limit)
+      limit = std::min(limit, q.arrival_limit);
+    best = g.timed_modes & bit(q.policy.mode)
+               ? timed_search(g, q, budget, stats, limit, true)
+               : forward(g, q, budget, stats, Schedule::Deadline, limit, nullptr, nullptr, true);
+    if (best.steps.empty())
+      traffic_conflict_ = true;
+  }
   if (!best.steps.empty())
     return best;
   if (!q.possible_lanes.empty()) {
@@ -948,6 +1063,7 @@ Plan Tree::attempt(const Graph& g,
 }
 
 Plan Tree::solve(const Graph& g, const Query& q, const Budget& budget, Stats& stats) {
+  traffic_conflict_ = false;
   for (const auto& location : q.locations) {
     bool accessible = false;
     directions(g, location, [&](const Position& pos) {
@@ -999,7 +1115,7 @@ Plan Tree::solve(const Graph& g, const Query& q, const Budget& budget, Stats& st
     best = attempt(g, q, budget, stats, conditional);
   }
   if (best.steps.empty())
-    throw Error("no_route");
+    throw Error(traffic_conflict_ ? "traffic_conflict" : "no_route");
   return best;
 }
 } // namespace valhalla::georgia::detail

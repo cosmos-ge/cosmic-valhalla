@@ -51,10 +51,28 @@ valhalla_georgia_worker* valhalla_georgia_open(const char* bytes,
                                                valhalla_georgia_verify verify,
                                                void* context,
                                                valhalla_georgia_error* error) {
+  return valhalla_georgia_open_for_traffic(bytes, size, generation, allow_synthetic, verify, context,
+                                           nullptr, error);
+}
+
+valhalla_georgia_worker*
+valhalla_georgia_open_for_traffic(const char* bytes,
+                                  size_t size,
+                                  const char* generation,
+                                  int allow_synthetic,
+                                  valhalla_georgia_verify verify,
+                                  void* context,
+                                  const valhalla_georgia_traffic_release* release,
+                                  valhalla_georgia_error* error) {
   return checked(error, [&] {
     if (!bytes || !generation || (allow_synthetic != 0 && allow_synthetic != 1))
       throw Error("invalid_survey");
     valhalla::georgia::Settings settings{generation, allow_synthetic != 0};
+    if (release) {
+      if (!verify || !release->package_sha256 || !release->source_sha256 || !release->layout)
+        throw Error("traffic_release_required");
+      settings.traffic_release = {release->package_sha256, release->source_sha256, release->layout};
+    }
     if (verify)
       settings.verify_package = [&](std::string_view input) {
         return verify(input.data(), input.size(), context) == 1;
@@ -87,6 +105,20 @@ int valhalla_georgia_prepare(valhalla_georgia_worker* worker,
     if (!worker || !request)
       throw Error("invalid_request");
     worker->router.prepare({request, length}, permissions(grants), interrupt(cancelled, context));
+    return 1;
+  });
+}
+
+int valhalla_georgia_set_traffic(valhalla_georgia_worker* worker,
+                                 const char* bytes,
+                                 size_t length,
+                                 valhalla_georgia_cancelled cancelled,
+                                 void* context,
+                                 valhalla_georgia_error* error) {
+  return checked(error, [&] {
+    if (!worker || !bytes)
+      throw Error("invalid_traffic");
+    worker->router.set_traffic({bytes, length}, interrupt(cancelled, context));
     return 1;
   });
 }

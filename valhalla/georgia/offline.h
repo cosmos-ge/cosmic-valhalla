@@ -27,6 +27,24 @@ valhalla_georgia_worker* valhalla_georgia_open(const char* bytes,
                                                void* context,
                                                valhalla_georgia_error* error);
 
+/* Supply NUL-terminated pins from the trusted manifest at open. The verifier must check the
+ * package bytes against that same manifest. All inputs are borrowed only until open returns. */
+typedef struct {
+  const char* package_sha256;
+  const char* source_sha256;
+  const char* layout;
+} valhalla_georgia_traffic_release;
+
+valhalla_georgia_worker*
+valhalla_georgia_open_for_traffic(const char* bytes,
+                                  size_t size,
+                                  const char* generation,
+                                  int allow_synthetic,
+                                  valhalla_georgia_verify verify,
+                                  void* context,
+                                  const valhalla_georgia_traffic_release* release,
+                                  valhalla_georgia_error* error);
+
 /* Use one worker per thread. Forked workers retain the package after their parent closes. */
 valhalla_georgia_worker* valhalla_georgia_fork(const valhalla_georgia_worker* parent,
                                                valhalla_georgia_error* error);
@@ -42,6 +60,15 @@ int valhalla_georgia_prepare(valhalla_georgia_worker* worker,
                              valhalla_georgia_cancelled cancelled,
                              void* context,
                              valhalla_georgia_error* error);
+
+/* Install a trusted complete replay on a worker opened for traffic.
+ * A failed update leaves the old snapshot in place. */
+int valhalla_georgia_set_traffic(valhalla_georgia_worker* worker,
+                                 const char* bytes,
+                                 size_t length,
+                                 valhalla_georgia_cancelled cancelled,
+                                 void* context,
+                                 valhalla_georgia_error* error);
 
 /* The answer belongs to this worker until its next query or close. On failure return NULL,
  * set size to zero and fill error when supplied. A nonzero cancellation callback stops search. */

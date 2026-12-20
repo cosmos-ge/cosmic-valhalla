@@ -27,11 +27,17 @@ struct Permissions {
   bool operator==(const Permissions&) const = default;
 };
 
+// Pins from the trusted manifest used to verify this package and its directed section map.
+struct TrafficRelease {
+  std::string package_sha256, source_sha256, layout;
+};
+
 struct Settings {
   std::string generation;
   bool allow_synthetic = false;
   // The host pins the exact bytes against its authenticated release manifest.
   std::function<bool(std::string_view)> verify_package = {};
+  TrafficRelease traffic_release = {};
 };
 
 struct Stats {
@@ -47,7 +53,7 @@ struct Stats {
 
 using Interrupt = std::function<void()>;
 
-// One mutable search per worker. fork() shares only the immutable survey and prepared index.
+// Workers share immutable survey data, prepared index and an optional replay snapshot.
 class Router {
 public:
   Router(std::string_view survey, const Settings& settings);
@@ -55,6 +61,9 @@ public:
   Router& operator=(Router&&) noexcept;
   ~Router();
   Router fork() const;
+  // Only use trusted observations. Existing forks keep the old snapshot on replacement.
+  void set_traffic(std::string_view snapshot, const Interrupt& interrupt = {});
+
   // An unrestricted prepared profile can also bound later closures and delays.
   void
   prepare(std::string_view request, Permissions permissions = {}, const Interrupt& interrupt = {});

@@ -1,4 +1,5 @@
 #include "search.h"
+#include "traffic.h"
 
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
@@ -10,6 +11,7 @@ struct Router::Impl {
   explicit Impl(std::shared_ptr<const Graph> g) : graph(std::move(g)) {
   }
   std::shared_ptr<const Graph> graph;
+  std::shared_ptr<const Traffic> traffic;
   Tree tree;
   Stats stats{};
 };
@@ -25,8 +27,15 @@ Router::~Router() = default;
 
 Router Router::fork() const {
   Router worker(impl_->graph);
+  worker.impl_->traffic = impl_->traffic;
   worker.impl_->tree.accelerator = IndexedSearch(impl_->tree.accelerator.index());
   return worker;
+}
+
+void Router::set_traffic(std::string_view snapshot, const Interrupt& interrupt) {
+  Budget budget{Clock::now() + std::chrono::seconds(30), interrupt};
+  impl_->traffic = read_traffic(*impl_->graph, snapshot, impl_->traffic.get(), budget);
+  impl_->tree.discard_live_search();
 }
 
 void Router::prepare(std::string_view request, Permissions permissions, const Interrupt& interrupt) {
@@ -44,7 +53,7 @@ Router::route(std::string_view request, Permissions permissions, const Interrupt
   Budget budget{Clock::now(), interrupt};
   impl_->stats = {};
   const auto& g = *impl_->graph;
-  auto q = parse(g, request, permissions, budget);
+  auto q = parse(g, request, permissions, budget, impl_->traffic);
   auto plan = impl_->tree.solve(g, q, budget, impl_->stats);
   budget.check();
   return serialize(g, q, plan, budget);

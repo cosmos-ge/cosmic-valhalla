@@ -111,11 +111,13 @@ def potential_lanes(data, q):
     return candidates if len(candidates) > 1 else []
 
 
-def oracle(data, q, informed=False):
+def oracle(data, q, informed=False, traffic=None):
     mode = q["mode"]
     closed = {(i["road"], i.get("lane")) for i in q.get("blocked", []) if "to" not in i}
     turns = {(i["road"], i["lane"], i["to"], i["to_lane"]) for i in q.get("blocked", []) if "to" in i}
     delays = {i["road"]: i["seconds"] for i in q.get("delays", [])}
+    if traffic:
+        closed.update((c["road"], None) for c in traffic["closures"])
     stops = q["locations"]
     # Enumerate partial edges and terminal states as forward arcs. Never use solver guidance as input.
     todo = []
@@ -160,6 +162,16 @@ def oracle(data, q, informed=False):
                 + delays.get(link, 0) * 1000 * (hi - lo) // size
             )
             rolling = travel + (travel // 5 if mode == "bicycle" else 0)
+            if traffic:
+                # Evaluate each interval directly, without the engine's prefix index.
+                for part in traffic["penalties"]:
+                    if part["road"] != link:
+                        continue
+                    a, b = (math.floor(size * part[k] + 0.5) for k in ("from", "to"))
+                    lower, upper = (max(0, min(v, b) - a) for v in (lo, hi))
+                    rolling += upper * part["penalty_ms"] // (b - a) - lower * part["penalty_ms"] // (
+                        b - a
+                    )
             # Search sets of possible lanes as well as individual lanes. Until they
             # converge, every lane must offer the same unambiguous instruction.
             if len(starts) > 1 and all(valid(i) for i in starts):

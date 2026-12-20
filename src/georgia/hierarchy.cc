@@ -443,14 +443,15 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
 
 bool IndexedSearch::base_for(const Policy& p) const {
   if (!index_ || (p.blocked_roads.empty() && p.blocked_lanes.empty() && p.blocked_moves.empty() &&
-                  p.delays.empty()))
+                  p.delays.empty() && !p.traffic))
     return false;
-  // Only these four fields can change. Comparing everything else also covers future grants.
+  // Only restrictions and nonnegative costs may be added. Compare all grants.
   Policy base = p;
   base.blocked_roads.clear();
   base.blocked_lanes.clear();
   base.blocked_moves.clear();
   base.delays.clear();
+  base.traffic.reset();
   return matches(base);
 }
 
