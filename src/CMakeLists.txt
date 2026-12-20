@@ -122,6 +122,7 @@ endfunction()
 
 add_subdirectory(../proto ${CMAKE_CURRENT_BINARY_DIR}/valhalla/proto)
 add_subdirectory(baldr)
+add_subdirectory(georgia)
 add_subdirectory(loki)
 add_subdirectory(meili)
 add_subdirectory(midgard)

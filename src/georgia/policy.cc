@@ -1,0 +1,298 @@
+#include "policy.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace valhalla::georgia::detail {
+namespace {
+bool fits(const Vehicle& truck, const Vehicle& limits) {
+  auto within = [](uint32_t size, uint32_t limit) { return !limit || (size && size <= limit); };
+  return within(truck.height, limits.height) && within(truck.width, limits.width) &&
+         within(truck.length, limits.length) && within(truck.mass, limits.mass) &&
+         within(truck.axle, limits.axle) && (!truck.hazmat || limits.hazmat);
+}
+
+bool blocked(const std::vector<Id>& ids, Id id) {
+  return !ids.empty() && std::binary_search(ids.begin(), ids.end(), id);
+}
+
+bool closed(const Calendar& calendar,
+            Mode mode,
+            int64_t from,
+            int64_t until,
+            bool throughout = false) {
+  if (calendar.empty())
+    return false;
+  using namespace std::chrono;
+  constexpr int64_t tbilisi = 4 * 3600000;
+  from += tbilisi;
+  until = std::max(from + 1, until + tbilisi);
+  for (auto& rule : calendar) {
+    if (!(rule.modes & bit(mode)))
+      continue;
+    int64_t first = from / day_ms;
+    if (rule.months) {
+      if (rule.months == 0xfff)
+        return true;
+      if (until - from > 366 * day_ms) {
+        if (!throughout)
+          return true;
+        continue;
+      }
+      auto month_at = [](int64_t d) {
+        auto date = year_month_day{sys_days{days{d}}};
+        return date.year() / date.month();
+      };
+      const auto end = month_at((until - 1) / day_ms);
+      for (auto month = month_at(first); month <= end; month += months{1}) {
+        bool denied = rule.months & bit(unsigned(month.month()) - 1);
+        if (throughout && !denied)
+          break;
+        if (denied && (!throughout || month == end))
+          return true;
+      }
+      continue;
+    }
+    if (throughout && rule.start == 0 && rule.end == 1440) {
+      if (rule.days == 0x7f)
+        return true;
+      int64_t d = first;
+      while (d * day_ms < until && (rule.days & bit(weekday(sys_days{days{d}}).iso_encoding() - 1)))
+        ++d;
+      if (d * day_ms >= until)
+        return true;
+      continue;
+    }
+    if (rule.end < rule.start)
+      --first;
+    if (throughout && until - from > day_ms)
+      continue;
+    for (int64_t d = first; d * day_ms < until; ++d) {
+      if (rule.days & bit(weekday(sys_days{days{d}}).iso_encoding() - 1)) {
+        int64_t start = d * day_ms + rule.start * 60000;
+        int64_t finish = d * day_ms + rule.end * 60000 + (rule.start > rule.end ? day_ms : 0);
+        if (throughout ? (start <= from && finish >= until) : (start < until && finish > from))
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
+int64_t travel_ms(const Road& road, const Policy& p, uint16_t limit, uint32_t length) {
+  static constexpr std::array caps = {130, 80, 110, 85, 100, 45, 20, 5, 5};
+  int speed = std::min<int>(limit, caps[static_cast<size_t>(p.mode)]);
+  bool cycling = p.mode == Mode::Bicycle && !road.has(Flag::Dismount);
+  bool on_foot =
+      p.mode == Mode::Hiking || p.mode == Mode::Pedestrian || (p.mode == Mode::Bicycle && !cycling);
+  if (on_foot || cycling) {
+    if (road.type == Type::Steps)
+      speed = std::min(speed, 2);
+    if (road.surface != Surface::Paved || road.type == Type::Trail) {
+      bool rough = road.surface == Surface::Dirt || road.surface == Surface::Rock;
+      speed = std::min(speed, cycling ? (rough ? 8 : 14) : (rough ? 3 : 4));
+    }
+    if (p.mode == Mode::Bicycle && !cycling)
+      speed = std::min(speed, 4);
+    if (p.step_free)
+      speed = std::min(speed, 4);
+  } else if (road.surface != Surface::Paved) {
+    speed = std::min(speed, road.surface == Surface::Gravel ? 30 : 15);
+  }
+  int64_t time = (int64_t(length) * 36 + 10 * speed - 1) / (10 * speed);
+  if (on_foot || cycling) {
+    int64_t climb = int64_t(road.up) * (cycling ? 4000 : 6000);
+    int64_t descent = int64_t(road.down) * (road.difficulty >= 2 ? 2500 : 1000);
+    time += (climb + descent) * length / road.length();
+  }
+  return time;
+}
+
+int64_t preference(const Road& r, Mode mode, int64_t travel) {
+  int64_t penalty = 0;
+  if (mode == Mode::Bicycle) {
+    if (r.has(Flag::Stress))
+      penalty += travel * 2;
+    if (!r.has(Flag::Protected) && r.type != Type::Cycleway)
+      penalty += travel / 5;
+    if (r.has(Flag::Dismount))
+      penalty += 12000;
+  }
+  if (mode == Mode::Bicycle || mode == Mode::Pedestrian || mode == Mode::Hiking) {
+    if (r.has(Flag::Uncontrolled))
+      penalty += r.has(Flag::Stress) ? 120000 : 30000;
+    if (r.type == Type::Steps)
+      penalty += 15000;
+    if (mode == Mode::Hiking && r.has(Flag::Exposed))
+      penalty += travel / 3;
+  }
+  if ((mode == Mode::Moped || mode == Mode::Motorcycle) && r.surface != Surface::Paved)
+    penalty += travel / 2;
+  return penalty;
+}
+
+uint32_t change_distance(const Policy& p, const Road& r) {
+  uint32_t seconds = p.mode == Mode::Truck || p.mode == Mode::Bus ? 4 : 3;
+  return std::max(12000u, (r.speed * seconds * 10000 + 35) / 36);
+}
+} // namespace
+
+bool eligible(const Lane& lane, const Policy& p) {
+  if (!(lane.access & bit(p.mode)))
+    return false;
+  if (lane.kind == Kind::Bus)
+    return p.mode == Mode::Bus || (p.mode == Mode::Taxi && p.permissions.taxi_through) ||
+           ((p.mode == Mode::Motorcycle || p.mode == Mode::Moped) && p.permissions.two_wheels);
+  return true;
+}
+
+bool allowed(const Graph& g, const Policy& p, Id id) {
+  const auto& lane = g.lanes[id];
+  const auto& road = g.roads[lane.road];
+  if (!eligible(lane, p) || !road.free || road.type == Type::Ferry || road.type == Type::RailFerry ||
+      road.has(Flag::TollBooth) || road.has(Flag::Closed) || road.has(Flag::Ford) ||
+      road.has(Flag::ViaFerrata) || blocked(p.blocked_lanes, id) ||
+      blocked(p.blocked_roads, lane.road))
+    return false;
+  if (road.type == Type::Motorway && (p.mode == Mode::Moped || p.mode == Mode::Bicycle ||
+                                      p.mode == Mode::Pedestrian || p.mode == Mode::Hiking))
+    return false;
+  if (road.type == Type::Trail &&
+      (p.mode != Mode::Hiking && p.mode != Mode::Pedestrian && p.mode != Mode::Bicycle))
+    return false;
+  if ((road.type == Type::Steps || road.type == Type::Footway || road.type == Type::Cycleway) &&
+      p.mode != Mode::Pedestrian && p.mode != Mode::Hiking && p.mode != Mode::Bicycle)
+    return false;
+  if (p.mode == Mode::Bicycle && road.type == Type::Steps && !road.has(Flag::Dismount))
+    return false;
+  if (p.step_free && (road.type == Type::Steps || road.has(Flag::WheelchairBlocked)))
+    return false;
+  if (road.difficulty > p.difficulty || (road.has(Flag::Exposed) && !p.exposed))
+    return false;
+  return p.mode == Mode::Pedestrian || p.mode == Mode::Hiking || p.mode == Mode::Bicycle ||
+         fits(p.vehicle, road.limits);
+}
+
+bool permitted_turn(const Movement& move, const Policy& p, Id id) {
+  return (move.access & bit(p.mode)) && !blocked(p.blocked_moves, id);
+}
+
+bool change_plan(const Graph& g, const Policy& p, const Step& s, Changes* out) {
+  if (s.entry == s.exit)
+    return true;
+  bool right = s.entry < s.exit;
+  auto length = change_distance(p, g.roads[g.lanes[s.entry].road]);
+  auto cursor = s.start;
+  size_t n = 0;
+  for (Id id = s.entry; id != s.exit;) {
+    const auto& spans = right ? g.lanes[id].right : g.lanes[id].left;
+    auto next = right ? id + 1 : id - 1;
+    if (!allowed(g, p, next))
+      return false;
+    auto it = std::find_if(spans.begin(), spans.end(), [&](auto span) {
+      return std::max(cursor, span.begin + s.margin) + length + s.margin <= std::min(s.end, span.end);
+    });
+    if (it == spans.end())
+      return false;
+    auto start = std::max(cursor, it->begin + s.margin);
+    cursor = start + length;
+    if (out)
+      (*out)[n++] = {next, start, cursor, it->end - length - s.margin};
+    id = next;
+  }
+  if (out) {
+    // A later dashed span cannot extend the continuous window across a solid line.
+    cursor = s.end - s.margin;
+    while (n) {
+      auto& change = (*out)[--n];
+      change.latest = std::min(change.latest, cursor - length);
+      cursor = change.latest;
+    }
+  }
+  return true;
+}
+
+std::optional<Step> evaluate(const Graph& g,
+                             const Policy& p,
+                             Id entry,
+                             Id exit,
+                             uint32_t start,
+                             uint32_t end,
+                             Id movement,
+                             uint32_t margin) {
+  if (end < start || !allowed(g, p, entry))
+    return {};
+  const auto& lane = g.lanes[entry];
+  Step step{entry, exit, movement, start, end, lane.road, 0, 0, 0, 0, margin};
+  const auto& road = g.roads[lane.road];
+  int64_t delay = 0, penalty = 0;
+  if (movement != none) {
+    const auto& m = g.moves[movement];
+    if (!permitted_turn(m, p, movement))
+      return {};
+    delay = m.delay_s * 1000;
+    if (m.turn == Turn::Uturn)
+      penalty += 30000;
+  }
+  if (!change_plan(g, p, step, nullptr))
+    return {};
+  auto speed = lane.speed;
+  for (auto id = std::min(entry, exit); id <= std::max(entry, exit); ++id)
+    speed = std::min(speed, g.lanes[id].speed);
+  uint32_t length = end - start;
+  step.travel = travel_ms(road, p, speed, length);
+  if (!p.delays.empty()) {
+    auto it = std::lower_bound(p.delays.begin(), p.delays.end(), std::pair{lane.road, 0u});
+    if (it != p.delays.end() && it->first == lane.road)
+      step.travel += int64_t(it->second) * 1000 * length / road.length();
+  }
+  step.time = step.travel + delay;
+  penalty += std::abs(int(entry) - int(exit)) * change_penalty(p.mode);
+  step.weight = step.time + penalty + (length ? preference(road, p.mode, step.travel) : 0);
+  return step;
+}
+
+bool open_at(const Graph& g, const Policy& p, const Step& s, int64_t arrival, int64_t horizon) {
+  const auto& road = g.roads[g.lanes[s.entry].road];
+  auto end = arrival + (horizon ? horizon : s.time);
+  if (closed(road.closed, p.mode, arrival, end, horizon != 0))
+    return false;
+  for (auto i = std::min(s.entry, s.exit); i <= std::max(s.entry, s.exit); ++i) {
+    if (closed(g.lanes[i].closed, p.mode, arrival, end, horizon != 0))
+      return false;
+  }
+  return s.move == none || !closed(g.moves[s.move].closed, p.mode,
+                                   horizon ? arrival : arrival + s.travel, end, horizon != 0);
+}
+
+// Bound elapsed time by lane visits, allowing a partial start on each leg.
+int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget) {
+  int64_t total = 0, longest = 0;
+  auto delay = q.policy.delays.begin();
+  for (Id id = 0; id < g.roads.size(); ++id) {
+    if (id % 128 == 0)
+      budget.check();
+    const auto& road = g.roads[id];
+    auto slowest = road.speed;
+    int64_t signal = 0;
+    for (Id lane = road.first; lane < road.limit; ++lane) {
+      slowest = std::min(slowest, g.lanes[lane].speed);
+      for (Id move : g.lanes[lane].outgoing)
+        signal = std::max(signal, int64_t(g.moves[move].delay_s) * 1000);
+    }
+    auto travel = travel_ms(road, q.policy, slowest, road.length());
+    if (delay != q.policy.delays.end() && delay->first == id) {
+      travel += int64_t(delay->second) * 1000;
+      ++delay;
+    }
+    int64_t width = road.limit - road.first;
+    total += width * (travel + signal);
+    longest = std::max(longest, travel + signal);
+  }
+  auto limit = int64_t(max_steps) * longest;
+  if (q.possible_lanes.empty() && !q.origin_margin)
+    limit = std::min(limit, (total + longest) * int64_t(q.locations.size() - 1));
+  return limit + 1;
+}
+
+} // namespace valhalla::georgia::detail

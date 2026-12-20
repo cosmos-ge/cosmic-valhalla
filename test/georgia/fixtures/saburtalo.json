@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "country": "GE",
+  "generation": "saburtalo-fixture-v1",
+  "kind": "synthetic",
+  "valid_from": 1735689600,
+  "valid_until": 1893456000,
+  "coverage": [[[44.724, 41.73], [44.7305, 41.73], [44.7305, 41.734], [44.724, 41.734]]],
+  "exclusions": [],
+  "roads": [
+    {
+      "id": "west",
+      "name": {"ka": "დასავლეთის გამზირი", "en": "West Avenue"},
+      "shape": [[44.725, 41.732], [44.7265, 41.732]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["left", "right", "through"], "to": [{"road": "bridge", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "დაბალი ხიდი", "en": "Low Bridge", "bearing": 90}}, {"road": "service", "lane": 1, "turn": "right", "rotation": 90, "sign": {"ka": "ადგილობრივი გზა", "en": "Service Road", "bearing": 180}}, {"road": "bypass", "lane": 1, "turn": "left", "rotation": 270, "sign": {"ka": "ჩრდილოეთის შემოვლითი გზა", "en": "North Bypass", "bearing": 0}}, {"road": "rapid", "lane": 1, "turn": "through", "rotation": 350, "sign": {"ka": "ავტობუსის დერეფანი", "en": "Bus Corridor", "bearing": 80}}, {"road": "toll", "lane": 1, "turn": "through", "rotation": 1}, {"road": "unknown", "lane": 1, "turn": "through", "rotation": 2}]},
+        {"kind": "cycle", "access": ["bicycle"], "arrows": ["left", "through"], "to": [{"road": "bike-a", "lane": 1, "turn": "left", "rotation": 333, "sign": {"ka": "დაცული ველობილიკი", "en": "Protected Cycle Track", "bearing": 63}}, {"road": "bridge", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "დაბალი ხიდი", "en": "Low Bridge", "bearing": 90}}]}
+      ]
+    },
+    {
+      "id": "bridge",
+      "name": {"ka": "დაბალი ხიდი", "en": "Low Bridge"},
+      "shape": [[44.7265, 41.732], [44.728, 41.732]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 50,
+      "surface": "paved",
+      "level": 0,
+      "limits": {"height_cm": 380, "width_cm": 250, "length_cm": 1200, "mass_kg": 14000, "axle_kg": 7000, "hazmat": false},
+      "closed": [{"modes": ["truck"], "days": [1, 2, 3, 4, 5], "from_minute": 480, "to_minute": 660}, {"modes": ["truck"], "days": [1, 2, 3, 4, 5], "from_minute": 1020, "to_minute": 1200}],
+      "flags": ["stress"],
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped", "bicycle"], "arrows": ["through"], "to": [{"road": "east", "lane": 1, "turn": "through", "rotation": 0}, {"road": "east", "lane": 2, "turn": "through", "access": ["bicycle"], "rotation": 0}]}
+      ]
+    },
+    {
+      "id": "service",
+      "name": {"ka": "ადგილობრივი გზა", "en": "Service Road"},
+      "shape": [[44.7265, 41.732], [44.7265, 41.731]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 30,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["moped", "motorcycle", "truck"], "arrows": ["left"], "to": [{"road": "service-cut", "lane": 1, "turn": "left", "rotation": 270}]}
+      ]
+    },
+    {
+      "id": "service-cut",
+      "name": {"ka": "ბაზრის ქუჩა", "en": "Market Street"},
+      "shape": [[44.7265, 41.731], [44.728, 41.731]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 35,
+      "surface": "paved",
+      "level": 0,
+      "limits": {"height_cm": 405, "mass_kg": 18000},
+      "lanes": [
+        {"kind": "general", "access": ["moped", "motorcycle", "truck"], "arrows": ["left"], "to": [{"road": "service-up", "lane": 1, "turn": "left", "rotation": 270}]}
+      ]
+    },
+    {
+      "id": "service-up",
+      "name": {"ka": "ბაზრის ასასვლელი", "en": "Market Approach"},
+      "shape": [[44.728, 41.731], [44.728, 41.732]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["moped", "motorcycle", "truck"], "arrows": ["right"], "to": [{"road": "east", "lane": 1, "turn": "right", "rotation": 90}]}
+      ]
+    },
+    {
+      "id": "bypass",
+      "name": {"ka": "ჩრდილოეთის შემოვლითი გზა", "en": "North Bypass"},
+      "shape": [[44.7265, 41.732], [44.7265, 41.733]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 22,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["right"], "to": [{"road": "bypass-cut", "lane": 1, "turn": "right", "rotation": 90, "sign": {"ka": "სატვირთო დერეფანი", "en": "Freight Corridor", "bearing": 90}}]}
+      ]
+    },
+    {
+      "id": "bypass-cut",
+      "name": {"ka": "სატვირთო დერეფანი", "en": "Freight Corridor"},
+      "shape": [[44.7265, 41.733], [44.728, 41.733]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 25,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["right"], "to": [{"road": "bypass-down", "lane": 1, "turn": "right", "rotation": 90}]}
+      ]
+    },
+    {
+      "id": "bypass-down",
+      "name": {"ka": "აღმოსავლეთის ჩასასვლელი", "en": "East Ramp"},
+      "shape": [[44.728, 41.733], [44.728, 41.732]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 20,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["left"], "to": [{"road": "east", "lane": 1, "turn": "left", "rotation": 270}]}
+      ]
+    },
+    {
+      "id": "rapid",
+      "name": {"ka": "ავტობუსის დერეფანი", "en": "Bus Corridor"},
+      "shape": [[44.7265, 41.732], [44.72725, 41.7321], [44.728, 41.732]],
+      "type": "motorway",
+      "charge": "free",
+      "speed_kph": 85,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "taxi", "motorcycle"], "arrows": ["through"], "to": [{"road": "east", "lane": 1, "turn": "through", "rotation": 350}]}
+      ]
+    },
+    {
+      "id": "bike-a",
+      "name": {"ka": "დაცული ველობილიკი", "en": "Protected Cycle Track"},
+      "shape": [[44.7265, 41.732], [44.72695, 41.73217], [44.727625, 41.73217], [44.728, 41.732]],
+      "type": "cycleway",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "flags": ["protected"],
+      "lanes": [
+        {"kind": "cycle", "access": ["bicycle"], "arrows": ["through"], "to": [{"road": "east", "lane": 2, "turn": "through", "rotation": 329}]}
+      ]
+    },
+    {
+      "id": "east",
+      "name": {"ka": "აღმოსავლეთის გამზირი", "en": "East Avenue"},
+      "shape": [[44.728, 41.732], [44.7295, 41.732]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": [], "to": []},
+        {"kind": "cycle", "access": ["bicycle"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "toll",
+      "name": {"ka": "ფასიანი გვირაბი", "en": "Toll Tunnel"},
+      "shape": [[44.7265, 41.732], [44.72725, 41.73199], [44.728, 41.732]],
+      "type": "street",
+      "charge": "paid",
+      "speed_kph": 120,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["through"], "to": [{"road": "east", "lane": 1, "turn": "through", "rotation": 1}]}
+      ]
+    },
+    {
+      "id": "unknown",
+      "name": {"ka": "კერძო გასასვლელი", "en": "Private Access"},
+      "shape": [[44.7265, 41.732], [44.72725, 41.73198], [44.728, 41.732]],
+      "type": "street",
+      "charge": "unknown",
+      "speed_kph": 120,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["through"], "to": [{"road": "east", "lane": 1, "turn": "through", "rotation": 2}]}
+      ]
+    }
+  ]
+}

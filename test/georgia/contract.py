@@ -1,0 +1,80 @@
+"""Supplement the C++ validation tests with JSON Schema and field-team fixture checks."""
+
+import json
+import re
+
+from jsonschema import Draft202012Validator
+
+from common import ALL, HERE, TRUCK, at, request
+
+
+def main():
+    root = HERE.parents[1]
+    schema = json.loads((root / "docs/georgia/v1.schema.json").read_bytes())
+    Draft202012Validator.check_schema(schema)
+    check = Draft202012Validator(schema)
+    code = (root / "src/georgia/graph.h").read_text()
+    for key, name in (
+        ("mode", "modes"),
+        ("road.type", "types"),
+        ("road.surface", "surfaces"),
+        ("road.flags", "flags"),
+        ("lane.kind", "kinds"),
+        ("turn", "turns"),
+    ):
+        labels = re.search(rf"std::array {name} = \{{(.*?)\}};", code, re.S)[1]
+        expected = re.findall('"([a-z_]+)"', labels)
+        prop = schema["$defs"][key.split(".")[0]]
+        if "." in key:
+            prop = prop["properties"][key.split(".")[1]]
+        assert prop.get("items", prop)["enum"] == (expected[:-2] if name == "turns" else expected), name
+
+    counts = dict(roads=0, lanes=0, turns=0, signs=0)
+    for district in ("vake", "saburtalo", "old-tbilisi", "mountains"):
+        file = HERE / "fixtures" / f"{district}.json"
+        data = json.loads(file.read_bytes())
+        check.validate(data)
+        assert data["kind"] == "synthetic"
+        for r in data["roads"]:
+            counts["roads"] += 1
+            if "lane_edges_cm" in r:
+                offsets = r["lane_edges_cm"]
+                assert len(offsets) == len(r["lanes"]) + 1
+                assert all(a < b for a, b in zip(offsets, offsets[1:]))
+            assert re.search("[ა-ჰ]", r["name"]["ka"])
+            for lane in r["lanes"]:
+                counts["lanes"] += 1
+                for outgoing in lane["to"]:
+                    assert "rotation" in outgoing
+                    counts["turns"] += 1
+                    counts["signs"] += "sign" in outgoing
+        assert not check.is_valid(dict(data, kind="survey"))
+        assert not check.is_valid(dict(data, country="US"))
+        assert not check.is_valid(dict(data, version=2))
+    assert counts == {"roads": 38, "lanes": 42, "turns": 47, "signs": 20}
+    for mode in ALL:
+        q = request(data, mode, at("hut"), at("summit", 1), reroute=True)
+        q["locations"] = list(q["locations"])
+        check.validate(q)
+        assert not check.is_valid(dict(q, taxi_through=True))
+        assert not check.is_valid(dict(q, blocked=[dict(road="hut", to="ridge")]))
+        assert not check.is_valid(dict(q, locations=[at("hut")]))
+        assert not check.is_valid(dict(q, departure=None))
+        point = dict(lon=44.75, lat=41.71, heading=90, heading_accuracy=5, lane=2, lane_count=3)
+        check.validate(dict(q, locations=[point, at("summit")]))
+        for key in ("lane", "heading", "heading_accuracy"):
+            bad = {k: v for k, v in point.items() if k != key}
+            assert not check.is_valid(dict(q, locations=[bad, at("summit")]))
+        check.validate(dict(q, arrive_by=q["departure"] + 3600))
+        assert not check.is_valid(dict(q, arrive_by=False))
+        if mode != "truck":
+            assert not check.is_valid(dict(q, truck=TRUCK))
+        else:
+            assert not check.is_valid({k: v for k, v in q.items() if k != "truck"})
+    print("Georgia v1", counts, "modes", len(ALL))
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("checks require Python assertions")
+    main()

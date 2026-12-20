@@ -1,0 +1,255 @@
+"""Revisit a missed lane or meet a delivery window without waiting out a ban."""
+
+import json
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from common import MONDAY, MOTOR, Engine, at, lane, request, road, survey, turn
+
+A, B, C, D, E = [[round(44.78 + i / 1000, 6), 41.75] for i in range(5)]
+ban = [dict(modes=["auto"], days=[1], from_minute=480, to_minute=481)]
+back = road("back", [B, A], [lane(MOTOR, turn("in", "uturn"))])
+
+
+class Windows(unittest.TestCase):
+    def routers(self, roads):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        file = Path(directory) / "roads.json"
+        self.data = survey(roads)
+        file.write_text(json.dumps(self.data))
+        for flags in ((), ("--prepare",)):
+            with Engine(EXE, file, *flags, "--stats") as router:
+                yield router
+
+    def test_target_lane_matters_even_if_both_turns_temporarily_close(self):
+        for gate in ("turn", "road"):
+            first = road(
+                "in",
+                [A, B],
+                [
+                    lane(
+                        MOTOR,
+                        turn("side", lane=i, **(dict(closed=ban) if gate == "turn" else {})),
+                        turn("back", "uturn", delay_s=60),
+                    )
+                    for i in (1, 2)
+                ],
+            )
+            side = road(
+                "side",
+                [B, C],
+                [lane(MOTOR, turn("end")), lane(MOTOR)],
+                **(dict(closed=ban) if gate == "road" else {}),
+            )
+            for router in self.routers([first, back, side, road("end", [C, D], [lane(MOTOR)])]):
+                for end in [at("side", 1, 1), at("end", 1)]:
+                    q = request(self.data, "auto", at("in", 0.3, 2), end, reroute=True)
+                    actual = router(q)
+                    control = router(dict(q, departure=MONDAY - 300))
+                    self.assertGreater(control["time_ms"], 60000)
+                    self.assertEqual(actual.get("steps"), control["steps"])
+                    self.assertEqual(
+                        router(dict(q, locations=[at("in", 0.3, 1), end])), {"error": "no_route"}
+                    )
+
+    def test_a_closed_middle_lane_makes_the_return_necessary(self):
+        all_day = [dict(modes=["auto"], days=[1], from_minute=0, to_minute=1440)]
+        first = road(
+            "in",
+            [A, B],
+            [
+                lane(MOTOR, turn("back", "uturn", delay_s=60), change_right=[[0, 1]]),
+                lane(MOTOR, closed=all_day, change_right=[[0, 1]]),
+                lane(MOTOR, turn("side", closed=ban)),
+            ],
+        )
+        returning = road("back", [B, A], [lane(MOTOR, turn("in", "uturn", 3))])
+        for router in self.routers([first, returning, road("side", [B, C], [lane(MOTOR)])]):
+            q = request(self.data, "auto", at("in", 0, 1), at("side", 1))
+            self.assertEqual(router(q).get("steps"), router(dict(q, departure=MONDAY + 60))["steps"])
+
+    def test_lane_uncertainty_cannot_justify_a_waiting_loop(self):
+        first = road(
+            "in",
+            [A, B],
+            [
+                lane(MOTOR, turn("side", lane=1, closed=ban), turn("back", "uturn", delay_s=60)),
+                lane(MOTOR, turn("side", lane=2), turn("back", "uturn", delay_s=60)),
+            ],
+        )
+        for router in self.routers([first, back, road("side", [B, C], [lane(MOTOR), lane(MOTOR)])]):
+            for number, expected in [(1, "no_route"), (2, None), (None, "lane_required")]:
+                q = request(self.data, "auto", at("in", 0.3, number), at("side", 1), reroute=True)
+                r = router(q)
+                self.assertEqual(r.get("error"), expected)
+                if not expected:
+                    self.assertLess(r["time_ms"], 20000)
+
+    def test_loose_deadlines_and_unrelated_calendars_cannot_change_the_fast_route(self):
+        first = road(
+            "in",
+            [A, D],
+            [
+                lane(MOTOR, turn("return", "uturn"), change_right=[[0, 1]]),
+                lane(MOTOR, change_left=[[0, 1]], change_right=[[0, 1]], speed_kph=3),
+                lane(MOTOR, turn("end"), change_left=[[0, 1]]),
+            ],
+            speed_kph=60,
+        )
+        returning = road("return", [D, A], [lane(MOTOR, turn("in", "uturn", 3))], speed_kph=60)
+        for disconnected in ([], [road("far", [B, C], [lane(MOTOR)], closed=ban)]):
+            for router in self.routers(
+                [first, returning, road("end", [D, E], [lane(MOTOR)]), *disconnected]
+            ):
+                q = request(self.data, "auto", at("in", 0, 1), at("end", 1))
+                clear = router(q)
+                self.assertLess(clear["time_ms"], 60000)
+                for seconds in (120, 3600):
+                    self.assertEqual(router(dict(q, arrive_by=MONDAY + seconds)), clear)
+
+    def test_unknown_approach_can_use_a_loop_to_synchronize(self):
+        first = road(
+            "in",
+            [A, B],
+            [
+                lane(MOTOR, turn("end"), turn("back", "uturn", 1)),
+                lane(MOTOR, turn("end", delay_s=60), turn("back", "uturn", 2), change_left=[[0.4, 1]]),
+            ],
+        )
+        returning = road("back", [B, A], [lane(MOTOR, turn("in", "uturn", i)) for i in (1, 2)])
+        for router in self.routers(
+            [
+                first,
+                returning,
+                road("end", [B, C], [lane(MOTOR)]),
+                road("far", [D, E], [lane(MOTOR)], closed=ban),
+            ]
+        ):
+            q = request(self.data, "auto", at("in", 0.9), at("end", 1), reroute=True)
+            clear = router(q)
+            self.assertIn("steps", clear)
+            self.assertEqual(router(dict(q, arrive_by=MONDAY + 120)), clear)
+
+    def test_appointment_on_a_cycle_resets_visited_lanes_at_the_waypoint(self):
+        # Nodes form a three-by-three grid. Each allowed movement has its own signal delay.
+        links = {
+            0: (0, 3, 36, []),
+            1: (0, 1, 36, [(2, "right", 0), (3, "through", 0)]),
+            2: (1, 4, 8, [(11, "right", 60)]),
+            3: (1, 2, 36, [(5, "right", 0)]),
+            4: (1, 0, 18, [(0, "left", 0)]),
+            5: (2, 5, 8, [(13, "right", 0)]),
+            6: (3, 6, 8, [(14, "left", 0)]),
+            8: (3, 0, 18, [(1, "right", 0)]),
+            9: (4, 7, 18, [(17, "uturn", 29), (18, "right", 7)]),
+            10: (4, 1, 18, [(4, "left", 60)]),
+            11: (4, 3, 36, [(6, "left", 7)]),
+            13: (5, 4, 8, [(9, "left", 29), (11, "through", 0)]),
+            14: (6, 7, 36, [(16, "through", 0), (17, "left", 0), (18, "uturn", 0)]),
+            15: (6, 3, 36, [(8, "through", 7)]),
+            16: (7, 8, 8, [(19, "left", 0)]),
+            17: (7, 4, 18, [(9, "uturn", 0), (10, "through", 0), (11, "left", 0)]),
+            18: (7, 6, 18, [(14, "uturn", 0), (15, "right", 29)]),
+            19: (8, 5, 18, [(13, "left", 29)]),
+        }
+        points = [[round(44.74 + i // 3 / 1000, 6), round(41.73 + i % 3 / 1000, 6)] for i in range(9)]
+        roads = []
+        for index, (a, b, speed, exits) in links.items():
+            moves = [turn(str(dest), kind, delay_s=delay) for dest, kind, delay in exits]
+            roads.append(
+                road(str(index), [points[a], points[b]], [lane(MOTOR, *moves)], speed_kph=speed)
+            )
+        roads[0]["lanes"][0]["closed"] = [dict(modes=["auto"], days=[1], from_minute=481, to_minute=500)]
+        for router in self.routers(roads):
+            q = request(
+                self.data,
+                "auto",
+                at("1", 0.5),
+                at("8", 0.5),
+                at("0", 0.25),
+                reroute=True,
+                departure=MONDAY + 240,
+            )
+            r = router(q)
+            self.assertEqual(r.get("time_ms"), 963714)
+            via = [1, 2, 11, 6, 14, 16, 19, 13, 9]
+            expected = [*via, 18, 15, 8, 8, *via, 17, 10, 4, 0]
+            self.assertEqual([int(step["road"]) for step in r["steps"]], expected)
+            self.assertEqual(router(dict(q, arrive_by=MONDAY + 1203)), {"error": "no_route"})
+
+    def test_clock_cannot_keep_circling_a_two_lane_road_until_the_next_window(self):
+        direct = turn("side", delay_s=20)
+        later = turn("side", delay_s=60, closed=ban)
+        loop = turn("back", "uturn", delay_s=60)
+        first = road("in", [A, B], [lane(MOTOR, direct, loop), lane(MOTOR, later, loop)])
+        shut = [dict(modes=["auto"], days=[1], from_minute=481, to_minute=500)]
+        side = road("side", [B, C], [lane(MOTOR, speed_kph=10, closed=shut)])
+        behind = [round(A[0] - 0.001, 6), A[1]]
+        back_split = road("back", [B, A], [lane(MOTOR, turn("in", "uturn"), turn("west"))])
+        west = road("west", [A, behind], [lane(MOTOR, turn("east", "uturn"))])
+        east = road("east", [behind, A], [lane(MOTOR, turn("in"), turn("west", "uturn", delay_s=20))])
+        for router in self.routers([first, back_split, west, east, side]):
+            q = request(self.data, "auto", at("in"), at("side", 1), reroute=True)
+            for settings in ({}, {"arrive_by": MONDAY + 100000}):
+                self.assertEqual(router(dict(q, **settings)), {"error": "lane_required"})
+            known = request(self.data, "auto", at("in", 0, 1), at("side", 1), reroute=True)
+            self.assertEqual([s["road"] for s in router(known)["steps"]], ["in", "side"])
+
+    def test_via_can_reach_a_lane_without_any_incoming_turn(self):
+        first = road("in", [A, B], [lane(MOTOR, turn("wide"))])
+        split = road(
+            "wide", [B, D], [lane(MOTOR, change_right=[[0, 1]]), lane(MOTOR, turn("out", closed=ban))]
+        )
+        after = road("out", [D, E], [lane(MOTOR)])
+        for router in self.routers([first, split, after]):
+            q = request(self.data, "auto", at("in"), at("wide", 0.5, 2), at("out", 1))
+            self.assertEqual(router(q), {"error": "no_route"})
+            self.assertEqual(
+                [s["road"] for s in router(dict(q, departure=MONDAY + 60))["steps"]],
+                ["in", "wide", "wide", "out"],
+            )
+
+    def test_deadline_uses_the_best_crossing_combination(self):
+        rng = random.Random(5)
+        points = [44.7, 41.75]
+        pts = [points]
+        for _ in range(24):
+            pts.append([round(pts[-1][0] + rng.randint(700, 1600) / 1e6, 6), 41.75])
+
+        def pair(i):
+            if i == 22:
+                return [turn("end")]
+            return [turn(f"quiet{i}"), turn(f"fast{i}")]
+
+        def section(key, i, speed, **kw):
+            return road(key, pts[i : i + 2], [lane(["pedestrian"], *pair(i))], speed_kph=speed, **kw)
+
+        roads = [section("in", 0, 5), road("end", pts[23:], [lane(["pedestrian"])])]
+        for i in range(22):
+            roads.extend(
+                [section(f"quiet{i}", i + 1, 4), section(f"fast{i}", i + 1, 5, flags=["uncontrolled"])]
+            )
+        for router in self.routers(roads):
+            q = request(self.data, "pedestrian", at("in"), at("end", 1))
+            slow = router(q)["time_ms"]
+            savings = []
+            for i in range(22):
+                once = router(dict(q, blocked=[dict(road=f"quiet{i}")]))
+                savings.append(slow - once["time_ms"])
+            seconds = (2 * slow - sum(savings)) // 2000
+            # Every fast branch costs the same risk premium. For k crossings choose the k longest.
+            choices = [(slow - sum(sorted(savings, reverse=True)[:k]), k) for k in range(23)]
+            best = min(
+                (elapsed + k * 30000, elapsed) for elapsed, k in choices if elapsed <= seconds * 1000
+            )
+            result = router(dict(q, arrive_by=MONDAY + seconds))
+            self.assertEqual((result.get("weight_ms"), result.get("time_ms")), best)
+            self.assertLess(router.stats["settled"], 10000)
+
+
+if __name__ == "__main__":
+    EXE = Path(sys.argv.pop(1)).resolve()
+    unittest.main()

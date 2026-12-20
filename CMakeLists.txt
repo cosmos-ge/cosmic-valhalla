@@ -367,7 +367,7 @@ endif()
 
 ## Valhalla programs
 set(valhalla_programs
-    valhalla_export_edges valhalla_expand_bounding_box valhalla_service)
+    valhalla_export_edges valhalla_expand_bounding_box valhalla_service valhalla_georgia)
 
 ## Valhalla data tools
 set(valhalla_data_tools valhalla_build_statistics valhalla_ways_to_edges valhalla_validate_transit
@@ -388,6 +388,8 @@ if(ENABLE_TOOLS)
     target_include_directories(${program} PRIVATE ${cxxopts_include_dir})
     install(TARGETS ${program} DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT runtime)
   endforeach()
+  target_compile_definitions(valhalla_georgia PRIVATE GEORGIA_WITH_TILES=1)
+  georgia_cli_digest()
 endif()
 
 if(ENABLE_DATA_TOOLS)

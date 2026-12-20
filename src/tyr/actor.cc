@@ -1,4 +1,5 @@
 #include "tyr/actor.h"
+#include "georgia.h"
 #include "loki/worker.h"
 #include "midgard/logging.h"
 #include "odin/worker.h"
@@ -51,6 +52,12 @@ actor_t::actor_t(const boost::property_tree::ptree& config,
                  baldr::GraphReader& reader,
                  bool auto_cleanup)
     : pimpl(new pimpl_t(config, reader)), auto_cleanup(auto_cleanup) {
+}
+
+georgia::Router actor_t::georgia_router(std::string_view survey, const georgia::Settings& settings) {
+  auto graph = georgia::detail::load(survey, settings, true);
+  validate_georgia_tiles(*pimpl->reader, *graph);
+  return georgia::Router(std::move(graph));
 }
 
 void actor_t::cleanup() {

@@ -1,0 +1,42 @@
+"""Build a district twice, compare tile bytes, then disconnect from the native tile store."""
+
+import argparse
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+from benchmark import build, hashes
+from common import HERE
+from package_replay import check
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("tools", type=Path)
+    parser.add_argument("offline", type=Path)
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("checks require Python assertions")
+    tools = args.tools.resolve()
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        config = root / "config.json"
+        config.write_bytes(subprocess.check_output([HERE.parents[1] / "scripts/valhalla_build_config"]))
+        for topology, size in [("mixed", 41), ("shared", 17)]:
+            runs = []
+            for i in range(2):
+                work = root / f"{topology}-{i}"
+                work.mkdir()
+                stats = build(tools, config, work, size, topology)
+                runs.append(
+                    dict(inputs=dict(size=size, topology=topology), generated=hashes(work), **stats)
+                )
+            assert runs[0] == runs[1], "non-reproducible build"
+            (work / "inputs.json").write_text(json.dumps(runs[1]))
+            receipt = check(tools / "valhalla_georgia", args.offline.resolve(), work, 32)
+            print(json.dumps(dict(rebuilt=runs[1], replay=receipt), sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

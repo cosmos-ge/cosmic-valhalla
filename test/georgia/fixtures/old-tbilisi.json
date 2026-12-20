@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "country": "GE",
+  "generation": "old-tbilisi-fixture-v1",
+  "kind": "synthetic",
+  "valid_from": 1735689600,
+  "valid_until": 1893456000,
+  "coverage": [[[44.806, 41.692], [44.8125, 41.692], [44.8125, 41.69538], [44.806, 41.69538]]],
+  "exclusions": [],
+  "roads": [
+    {
+      "id": "square",
+      "name": {"ka": "მოედანი", "en": "Square"},
+      "shape": [[44.807, 41.694], [44.8085, 41.694]],
+      "type": "footway",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": ["slight_left", "slight_right", "through"], "to": [{"road": "stairs", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "ქვის კიბე", "en": "Stone Stairs", "bearing": 90}}, {"road": "zebra", "lane": 1, "turn": "slight_left", "delay_s": 7, "rotation": 326}, {"road": "blind", "lane": 1, "turn": "slight_right", "rotation": 14}, {"road": "boat", "lane": 1, "turn": "through", "rotation": 359}]}
+      ]
+    },
+    {
+      "id": "stairs",
+      "name": {"ka": "ქვის კიბე", "en": "Stone Stairs"},
+      "shape": [[44.8085, 41.694], [44.81, 41.694]],
+      "type": "steps",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "ascent_m": 9,
+      "lanes": [
+        {"kind": "foot", "access": ["hiking", "pedestrian"], "arrows": ["through"], "to": [{"road": "museum", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "მუზეუმი", "en": "Museum", "bearing": 90}}]}
+      ]
+    },
+    {
+      "id": "zebra",
+      "name": {"ka": "შუქნიშნიანი გადასასვლელი", "en": "Signal Crossing"},
+      "shape": [[44.8085, 41.694], [44.80925, 41.69438], [44.81, 41.694]],
+      "type": "crossing",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "flags": ["signal", "dismount", "lit"],
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": ["through"], "to": [{"road": "museum", "lane": 1, "turn": "through", "sign": {"ka": "მუზეუმი", "en": "Museum", "bearing": 90}, "rotation": 326}]}
+      ]
+    },
+    {
+      "id": "blind",
+      "name": {"ka": "შესახვევი", "en": "Alley"},
+      "shape": [[44.8085, 41.694], [44.80925, 41.69386], [44.81, 41.694]],
+      "type": "crossing",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "flags": ["uncontrolled", "stress"],
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": ["through"], "to": [{"road": "museum", "lane": 1, "turn": "through", "rotation": 14, "sign": {"ka": "მუზეუმი", "en": "Museum", "bearing": 90}}]}
+      ]
+    },
+    {
+      "id": "boat",
+      "name": {"ka": "ბორანი", "en": "Ferry"},
+      "shape": [[44.8085, 41.694], [44.80925, 41.69401], [44.81, 41.694]],
+      "type": "ferry",
+      "charge": "free",
+      "speed_kph": 65,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": ["through"], "to": [{"road": "museum", "lane": 1, "turn": "through", "rotation": 359, "sign": {"ka": "მუზეუმი", "en": "Museum", "bearing": 90}}]}
+      ]
+    },
+    {
+      "id": "museum",
+      "name": {"ka": "მუზეუმი", "en": "Museum"},
+      "shape": [[44.81, 41.694], [44.8115, 41.694]],
+      "type": "footway",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "quay",
+      "name": {"ka": "ნავსადგური", "en": "Quay"},
+      "shape": [[44.81, 41.693], [44.8115, 41.693]],
+      "type": "rail_ferry",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "shared", "access": ["hiking", "pedestrian", "bicycle"], "arrows": [], "to": []}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cosmic Valhalla Georgia v1 survey or query",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,80}$"},
+    "laneNumber": {"type": "integer", "minimum": 1, "maximum": 12},
+    "mode": {
+      "enum": ["auto", "bus", "taxi", "truck", "motorcycle", "moped", "bicycle", "pedestrian", "hiking"]
+    },
+    "modes": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/mode"},
+      "minItems": 1,
+      "maxItems": 9,
+      "uniqueItems": true
+    },
+    "time": {"type": "integer", "minimum": 1577836800, "maximum": 4102444800},
+    "level": {"type": "integer", "minimum": -20, "maximum": 20},
+    "fraction": {"type": "number", "minimum": 0, "maximum": 1},
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+    },
+    "point": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "ring": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 3, "maxItems": 4096},
+    "turn": {
+      "enum": [
+        "through",
+        "slight_left",
+        "left",
+        "sharp_left",
+        "slight_right",
+        "right",
+        "sharp_right",
+        "uturn",
+        "enter_roundabout",
+        "stay_roundabout",
+        "exit_roundabout",
+        "merge_left",
+        "merge_right"
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [{"$ref": "#/$defs/fraction"}, {"$ref": "#/$defs/fraction"}],
+        "minItems": 2,
+        "maxItems": 2
+      },
+      "minItems": 1,
+      "maxItems": 12
+    },
+    "closed": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "modes": {"$ref": "#/$defs/modes"},
+              "months": {
+                "type": "array",
+                "items": {"type": "integer", "minimum": 1, "maximum": 12},
+                "minItems": 1,
+                "maxItems": 12,
+                "uniqueItems": true
+              }
+            },
+            "required": ["modes", "months"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "modes": {"$ref": "#/$defs/modes"},
+              "days": {
+                "type": "array",
+                "items": {"type": "integer", "minimum": 1, "maximum": 7},
+                "minItems": 1,
+                "maxItems": 7,
+                "uniqueItems": true
+              },
+              "from_minute": {"type": "integer", "minimum": 0, "maximum": 1439},
+              "to_minute": {"type": "integer", "minimum": 0, "maximum": 1440}
+            },
+            "required": ["modes", "days", "from_minute", "to_minute"]
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 32
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "height_cm": {"type": "integer", "minimum": 1, "maximum": 1500},
+        "width_cm": {"type": "integer", "minimum": 1, "maximum": 1500},
+        "length_cm": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "mass_kg": {"type": "integer", "minimum": 1, "maximum": 500000},
+        "axle_kg": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "hazmat": {"type": "boolean"}
+      }
+    },
+    "vehicle": {
+      "allOf": [
+        {"$ref": "#/$defs/limits"},
+        {"required": ["height_cm", "width_cm", "length_cm", "mass_kg", "axle_kg", "hazmat"]}
+      ]
+    },
+    "movement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "road": {"$ref": "#/$defs/id"},
+        "lane": {"$ref": "#/$defs/laneNumber"},
+        "turn": {"$ref": "#/$defs/turn"},
+        "rotation": {"type": "integer", "minimum": 0, "maximum": 359},
+        "delay_s": {"type": "integer", "minimum": 0, "maximum": 1800},
+        "access": {"$ref": "#/$defs/modes"},
+        "closed": {"$ref": "#/$defs/closed"},
+        "sign": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ka": {"$ref": "#/$defs/text"},
+            "en": {"$ref": "#/$defs/text"},
+            "bearing": {"type": "integer", "minimum": 0, "maximum": 359}
+          },
+          "required": ["ka", "en", "bearing"]
+        }
+      },
+      "required": ["road", "lane", "turn"]
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["general", "bus", "contraflow_bus", "cycle", "foot", "shared"]},
+        "access": {"$ref": "#/$defs/modes"},
+        "arrows": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/turn"},
+          "minItems": 0,
+          "maxItems": 13,
+          "uniqueItems": true
+        },
+        "speed_kph": {"type": "integer", "minimum": 1, "maximum": 130},
+        "change_left": {"$ref": "#/$defs/changes"},
+        "change_right": {"$ref": "#/$defs/changes"},
+        "closed": {"$ref": "#/$defs/closed"},
+        "to": {"type": "array", "items": {"$ref": "#/$defs/movement"}, "minItems": 0, "maxItems": 32}
+      },
+      "required": ["kind", "access", "arrows", "to"]
+    },
+    "road": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"ka": {"$ref": "#/$defs/text"}, "en": {"$ref": "#/$defs/text"}},
+          "required": ["ka", "en"]
+        },
+        "shape": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 20000},
+        "type": {
+          "enum": [
+            "street",
+            "motorway",
+            "crossing",
+            "cycleway",
+            "footway",
+            "steps",
+            "trail",
+            "roundabout",
+            "ferry",
+            "rail_ferry"
+          ]
+        },
+        "surface": {"enum": ["paved", "gravel", "dirt", "rock"]},
+        "charge": {"enum": ["free", "paid", "unknown"]},
+        "level": {"$ref": "#/$defs/level"},
+        "end_level": {"$ref": "#/$defs/level"},
+        "lane_edges_cm": {
+          "description": "Strictly increasing signed offsets of the lane boundaries from the directed shape in centimetres. Positive is to the right. Supply one more boundary than lanes.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 13,
+          "uniqueItems": true,
+          "items": {"type": "integer", "minimum": -4000, "maximum": 4000}
+        },
+        "speed_kph": {"type": "integer", "minimum": 1, "maximum": 130},
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "stress",
+              "protected",
+              "dismount",
+              "uncontrolled",
+              "signal",
+              "lit",
+              "ford",
+              "exposed",
+              "via_ferrata",
+              "wheelchair_blocked",
+              "closed",
+              "toll_booth"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 12,
+          "uniqueItems": true
+        },
+        "limits": {"$ref": "#/$defs/limits"},
+        "lanes": {"type": "array", "items": {"$ref": "#/$defs/lane"}, "minItems": 1, "maxItems": 12},
+        "difficulty": {"type": "integer", "minimum": 1, "maximum": 6},
+        "ascent_m": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "descent_m": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "closed": {"$ref": "#/$defs/closed"},
+        "edge_id": {"type": "integer", "minimum": 0, "maximum": 70368744177662},
+        "way_id": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807}
+      },
+      "required": ["id", "name", "shape", "type", "surface", "charge", "level", "speed_kph", "lanes"],
+      "dependentRequired": {"edge_id": ["way_id"], "way_id": ["edge_id"]},
+      "if": {"properties": {"type": {"const": "trail"}}},
+      "then": {"required": ["difficulty"]},
+      "else": {"not": {"required": ["difficulty"]}}
+    },
+    "survey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {"const": 1},
+        "generation": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["survey", "synthetic"]},
+        "country": {"const": "GE"},
+        "valid_from": {"$ref": "#/$defs/time"},
+        "valid_until": {"$ref": "#/$defs/time"},
+        "coverage": {"type": "array", "items": {"$ref": "#/$defs/ring"}, "minItems": 1, "maxItems": 64},
+        "exclusions": {"type": "array", "items": {"$ref": "#/$defs/ring"}, "minItems": 0, "maxItems": 64},
+        "roads": {"type": "array", "items": {"$ref": "#/$defs/road"}, "minItems": 1, "maxItems": 250000},
+        "tiles": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "integer", "minimum": 0, "maximum": 33554431},
+              {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+              {"type": "integer", "minimum": 0, "maximum": 65535},
+              {"type": "integer", "minimum": 0, "maximum": 281474976710655}
+            ],
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "minItems": 1,
+          "maxItems": 65536,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "version",
+        "generation",
+        "kind",
+        "country",
+        "valid_from",
+        "valid_until",
+        "coverage",
+        "exclusions",
+        "roads"
+      ],
+      "if": {"properties": {"kind": {"const": "survey"}}},
+      "then": {"properties": {"roads": {"items": {"required": ["edge_id", "way_id"]}}}}
+    },
+    "location": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "road": {"$ref": "#/$defs/id"},
+            "along": {"$ref": "#/$defs/fraction"},
+            "lane": {"$ref": "#/$defs/laneNumber"}
+          },
+          "required": ["road", "along"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lon": {"type": "number", "minimum": -180, "maximum": 180},
+            "lat": {"type": "number", "minimum": -90, "maximum": 90},
+            "lane": {"$ref": "#/$defs/laneNumber"},
+            "level": {"$ref": "#/$defs/level"},
+            "lane_count": {"$ref": "#/$defs/laneNumber"},
+            "accuracy": {"type": "number", "minimum": 0.1, "maximum": 45},
+            "heading": {"type": "number", "minimum": 0, "maximum": 360},
+            "heading_accuracy": {"type": "number", "minimum": 0, "maximum": 180}
+          },
+          "required": ["lon", "lat"],
+          "dependentRequired": {
+            "heading": ["heading_accuracy"],
+            "heading_accuracy": ["heading"],
+            "lane_count": ["lane", "heading"]
+          }
+        }
+      ]
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "road": {"$ref": "#/$defs/id"},
+        "lane": {"$ref": "#/$defs/laneNumber"},
+        "to": {"$ref": "#/$defs/id"},
+        "to_lane": {"$ref": "#/$defs/laneNumber"}
+      },
+      "required": ["road"],
+      "dependentRequired": {"to": ["lane", "to_lane"], "to_lane": ["to"]}
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {"const": 1},
+        "generation": {"$ref": "#/$defs/id"},
+        "mode": {"$ref": "#/$defs/mode"},
+        "departure": {"$ref": "#/$defs/time"},
+        "arrive_by": {"$ref": "#/$defs/time"},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}, "minItems": 2, "maxItems": 5},
+        "language": {"enum": ["ka", "en"]},
+        "format": {"enum": ["detail", "navigation"]},
+        "reroute": {"type": "boolean"},
+        "vehicle": {"$ref": "#/$defs/vehicle"},
+        "truck": {"$ref": "#/$defs/vehicle"},
+        "step_free": {"type": "boolean"},
+        "max_difficulty": {"type": "integer", "minimum": 1, "maximum": 3},
+        "exposed": {"type": "boolean"},
+        "blocked": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/block"},
+          "minItems": 0,
+          "maxItems": 512,
+          "uniqueItems": true
+        },
+        "delays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "road": {"$ref": "#/$defs/id"},
+              "seconds": {"type": "integer", "minimum": 1, "maximum": 7200}
+            },
+            "required": ["road", "seconds"]
+          },
+          "minItems": 0,
+          "maxItems": 512,
+          "uniqueItems": true
+        },
+        "budget_ms": {"type": "integer", "minimum": 1, "maximum": 5000}
+      },
+      "required": ["version", "generation", "mode", "departure", "locations"],
+      "if": {"properties": {"mode": {"const": "truck"}}},
+      "then": {"required": ["truck"]},
+      "dependentSchemas": {
+        "step_free": {"properties": {"mode": {"enum": ["pedestrian"]}}},
+        "max_difficulty": {"properties": {"mode": {"enum": ["hiking"]}}},
+        "exposed": {"properties": {"mode": {"enum": ["hiking"]}}},
+        "truck": {"properties": {"mode": {"enum": ["truck"]}}},
+        "vehicle": {"properties": {"mode": {"enum": ["auto", "bus", "taxi", "motorcycle", "moped"]}}}
+      }
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/survey"}, {"$ref": "#/$defs/request"}]
+}

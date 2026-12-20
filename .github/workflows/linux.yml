@@ -69,8 +69,15 @@ jobs:
       - name: Install deps
         run: |
           ./scripts/install-linux-deps.sh
-          python -m pip install requests shapely numpy
+          python -m pip install requests shapely numpy jsonschema==4.25.1
       
+      - name: Validate the standalone Georgia router and survey contract
+        run: |
+          python -B test/georgia/contract.py
+          cmake -S src/georgia -B build-georgia -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-georgia -j2
+          ctest --test-dir build-georgia --no-tests=error --output-on-failure
+
       - name: Get timestamp & ccache dir
         run: |
           echo "TIMESTAMP=$(date +"%s")" >> $GITHUB_ENV
@@ -99,6 +106,9 @@ jobs:
           make -C build -j$(nproc)
           make -C build -j$(nproc) utrecht_tiles
           make -C build -j$(nproc) tests gurka
+
+      - name: Replay a fresh Georgia package offline
+        run: ASAN_OPTIONS="detect_leaks=0:symbolize=1" python -B test/georgia/rebuild.py build build-georgia/valhalla_georgia
 
       - name: Save ccache
         if: always()

@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <osmium/builder/osm_object_builder.hpp>
 
+#include <algorithm>
 #include <string>
 
 using namespace valhalla;
@@ -28,6 +29,19 @@ struct TagsBuilder {
     return way_builder.object().tags();
   }
 };
+
+TEST(Lua, StableTagOrder) {
+  mjolnir::LuaTagTransform lua(std::string(lua_graph_lua, lua_graph_lua + lua_graph_lua_len));
+  TagsBuilder tags;
+  tags.insert({"highway", "primary"});
+  tags.insert({"name", "Avenue"});
+  tags.insert({"maxspeed", "40"});
+  tags.insert({"maxheight", "3.2"});
+  auto result = lua.Transform(mjolnir::OSMType::kWay, 1, tags.get());
+  ASSERT_GT(result.size(), 3);
+  EXPECT_TRUE(std::is_sorted(result.begin(), result.end()));
+  EXPECT_EQ(result.at("name"), "Avenue");
+}
 
 TEST(Lua, ZeroMantissa) {
   mjolnir::LuaTagTransform lua(std::string(lua_graph_lua, lua_graph_lua + lua_graph_lua_len));
