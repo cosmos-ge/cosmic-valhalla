@@ -44,7 +44,8 @@ cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
   -DENABLE_HTTP=OFF -DENABLE_GEOTIFF=OFF -DENABLE_PYTHON_BINDINGS=OFF \
   -DENABLE_DATA_TOOLS=ON -DENABLE_TESTS=ON -DENABLE_CCACHE=OFF
 cmake --build "$B" -j3 --target valhalla_georgia georgia_compare run-georgia \
-  valhalla_build_tiles valhalla_build_admins valhalla_ways_to_edges lua complexrestriction gurka_georgia \
+  valhalla_build_tiles valhalla_build_admins valhalla_ways_to_edges valhalla_georgia_edges \
+  lua complexrestriction gurka_georgia \
   gurka_access gurka_route gurka_turn_lanes gurka_ferry_connections
 (cd "$B" && ./test/lua && ./test/complexrestriction && ./test/gurka/gurka_georgia && \
   ./test/gurka/gurka_access && ./test/gurka/gurka_route && \
@@ -142,11 +143,19 @@ python3 -B test/georgia/footprint.py "$B/valhalla_georgia" "$D/valhalla_georgia"
 
 ## Regional edge identity
 
-Use the same trusted `BACKEND` and two sets of tools as above. Supply the [pinned PBF](release.md#country-geometry) locally. The test builds the country extract once with the pinned engine and twice with the fork. It checks every candidate tile, the tar archive and the canonical edge export for repeatability. All three builds export their directed edges with the loose tiles removed from the reader's path.
+Use the same trusted `BACKEND` and two sets of tools as above. Supply the [pinned PBF](release.md#country-geometry) locally. The extended check builds two independent copies with each engine. It requires identical candidate tiles, archive bytes and canonical car exports. It reads each distinct archive with both versions of the reader, with loose tiles out of reach. Both readers must agree on directed shapes, numeric IDs and counts.
 
 ```sh
+python3 -B test/georgia/reference.py --edges "$base" "$work/reference-edges"
 python3 -B test/georgia/regional.py --tools "$B" --reference "$base" \
-  --backend "$BACKEND" --pbf "$PBF"
+  --reference-edges "$work/reference-edges" --backend "$BACKEND" --pbf "$PBF"
 ```
 
-Compare the sorted list of directed edges per way. `changed_directions` counts common ways where the number of edges in either direction differs. `repurposed_ids` counts numeric edge IDs assigned to a different OSM way or direction. Even a matching way and direction can refer to a different segment. These counts diagnose migration risk and cannot authorize ID reuse. The regional extract includes a buffer near the boundary. No surveyed-lane coverage is inferred from it.
+The reference reader is compiled with the pinned build's flags and static library. Keep its adjacent JSON file. The check verifies their digests, the builder and exporter source, the pinned source archive and the backend patch. For this PBF it requires 376 tiles per build. Each export ends with counts of tiles, directed edges, skipped shortcuts, transit links, edges without a way ID and emitted rows. Mismatched counts, incomplete output or duplicate GraphIds invalidate the comparison.
+
+The two comparisons answer different questions.
+
+* The car index groups directed edges by way. `changed_directions` counts common ways where the edge count in either direction differs. `repurposed_ids` counts shared numeric IDs now assigned to a different way or direction. A matching way and direction can still refer to another segment.
+* The all-mode export matches each way and its full directed geometry. `changed_id` counts one-to-one matches whose GraphId changed. Any repeated key on either side prevents automatic binding. There is no matching by distance or endpoints alone.
+
+See [the measured comparisons](binding-results.json) and [the draft review procedure](release.md#replacing-an-existing-valhalla-graph). The input includes a buffer near the boundary. Matching shapes establish neither access nor real surveyed-lane coverage.

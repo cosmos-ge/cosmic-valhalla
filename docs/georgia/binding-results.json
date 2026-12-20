@@ -1,0 +1,241 @@
+{
+  "commit": "376ce4face77c72818710ab029911fd3188ab491",
+  "platform": "Linux x86-64",
+  "files_sha256": {
+    "CMakeLists.txt": "f101fb86678d93a8e711cd40b77638d29c56c16a322ee5b2cefa718cc288f1db",
+    "scripts/georgia_bind.py": "ccc9843e9946bbee38dba233ee082c86650aeef06fe2182e0fdee197338eeed8",
+    "src/mjolnir/valhalla_georgia_edges.cc": "7136044a196b51deb23324aa92de607eb800e447bcd68d75e30e94d08e7816fb",
+    "test/georgia/bindings.py": "1885ed8ad6c9b416a0a9ea475ae375d87df4d19ee170cc0079cca6e5ed209fc9",
+    "test/georgia/rebuild.py": "226a457a85af3bc784c37b57e22779744e1ef41e54c08f0a7569c57948d845de",
+    "test/georgia/reference.py": "aa672ba96d8c7a27921a77932c596ab5b49a1315f2d79020a27b78e022abb5b3",
+    "test/georgia/regional.py": "a4590a00215290d53611ce94149cded0521902ecfd9c8d1561502a354082e8b6"
+  },
+  "district_rebuilds": [
+    {
+      "binaries": {
+        "valhalla_build_extract": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+        "valhalla_build_tiles": "0e0f8b10a745ce1ef6f00bcaf1fb8d1051cd5a8a16ba00d8a1812285dcf31d17",
+        "valhalla_georgia_edges": "c6fd54c494b3eba205baea3213caf972a9a93454b8f28e71fd524a4e0a34d465",
+        "valhalla_ways_to_edges": "089ae5e11ada431fb24b9a48a694cbe91907de2f31a2ee135f09e66b114ce5a6"
+      },
+      "rebound": 4400,
+      "rebuilt": {
+        "archive_sha256": "feacb7201969b6ce0bac9bcbec9f97a2af66f9d5269b6588550661bb80b4cfcf",
+        "generated": {
+          "grid.osm": "59c979df7a8a1cc72a3cf8dccbae1f77854b1ae081047ad7d6a7f622715a2709",
+          "survey.json": "d8a6626d0c520fc29ebbece616a1a0c3ed6f9dd1116839ae40c6ecbbeab8e2c4",
+          "tiles": "a983f15f73d6ef40e235f49a03d20b6bb715ced411ee13f398f5a9f94992bac1",
+          "valhalla.json": "d8aded0921274c8286b7332be22da81aca931777696c8b3c66519ce1e05050e8"
+        },
+        "inputs": {
+          "size": 41,
+          "topology": "mixed"
+        },
+        "lanes": 5520,
+        "roads": 4400
+      },
+      "replay": {
+        "bytes": 1914603,
+        "cases": 178,
+        "generation": "benchmark-v1",
+        "kind": "synthetic",
+        "modes": [
+          "auto"
+        ],
+        "native_sha256": "ee831b9d2fd39c24db964eabdae32d45b5b7e3fb615e885f3e8745f0634ad29d",
+        "offline_refused_tiles": true,
+        "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+        "replies_sha256": "4ce55d7ad2a511aa90a3ff4ae81ba5700bcba6bd907d606bd8a6ae7dd0059cdc",
+        "roads": 4400,
+        "sha256": "1854c048673b588d7186351035a5c3ee8d0972da49b0b5f4707c7e60a22a704b",
+        "tiles": 2,
+        "version": 1
+      }
+    },
+    {
+      "binaries": {
+        "valhalla_build_extract": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+        "valhalla_build_tiles": "0e0f8b10a745ce1ef6f00bcaf1fb8d1051cd5a8a16ba00d8a1812285dcf31d17",
+        "valhalla_georgia_edges": "c6fd54c494b3eba205baea3213caf972a9a93454b8f28e71fd524a4e0a34d465",
+        "valhalla_ways_to_edges": "089ae5e11ada431fb24b9a48a694cbe91907de2f31a2ee135f09e66b114ce5a6"
+      },
+      "rebound": 1088,
+      "rebuilt": {
+        "archive_sha256": "ece384de047e87492cc3e4629057ea388c4478598524ef244e7cc175e904e4df",
+        "generated": {
+          "grid.osm": "5177f78c463f4e8ca4422766244e979fae25516fe8774409f8f66afdad2333a6",
+          "survey.json": "1fb4810534cde6d27c2f01afb053024277746a06b6eb90bdfa0b818f4e5add25",
+          "tiles": "d9f4317b8585bb2e2180bc14174e3c94d2a7f479e3423f7bc0393a5d6c9d1c3f",
+          "valhalla.json": "d8aded0921274c8286b7332be22da81aca931777696c8b3c66519ce1e05050e8"
+        },
+        "inputs": {
+          "size": 17,
+          "topology": "shared"
+        },
+        "lanes": 1088,
+        "roads": 1088
+      },
+      "replay": {
+        "bytes": 532982,
+        "cases": 810,
+        "generation": "benchmark-v1",
+        "kind": "synthetic",
+        "modes": [
+          "auto",
+          "bus",
+          "taxi",
+          "truck",
+          "motorcycle",
+          "moped",
+          "hiking",
+          "pedestrian",
+          "bicycle"
+        ],
+        "native_sha256": "ee831b9d2fd39c24db964eabdae32d45b5b7e3fb615e885f3e8745f0634ad29d",
+        "offline_refused_tiles": true,
+        "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+        "replies_sha256": "d5669de3d1de7016a725a0ef1164fc80827a175fa8c4e54308a12b2a5e3c4f93",
+        "roads": 1088,
+        "sha256": "bae07d9c6322b2a1484e95f7ce563be572fe8ed3b8a6c39789e58d04062b8880",
+        "tiles": 1,
+        "version": 1
+      }
+    }
+  ],
+  "regional": {
+    "source_sha256": "800af74e47c1b973d9b292c950f4fd3b475be6790d1cd3d4cefaf602efcd13f5",
+    "config_sha256": "53f3893e488ea28e9c0b4e8159c9a3a7250c181ac6e3f3db3ad9ac0efb8c7041",
+    "reader_config_sha256": "eb66e6bc86e7a2b0aa48a77aef532d11f4957689b09883034735d105256b3460",
+    "reference": {
+      "builder": "edfca41cc56364608e8316ac6c91bb291783f12b15b8e8e34b14556f8ad10af0",
+      "extractor": "70c24e758a29790416baa04c5e010675a109617ffe0c48c7accbe42e5005187d",
+      "reader": "906f0b9dff11b5fa44ec6fc533697b2b7280ec0fdc30d08d0377e81679799ea1",
+      "tiles": 376,
+      "tile_list_sha256": "1bac1a6dcd3eef330b0a9d346cd84ec903cd7dbf78583bbd0b934fd88f52ef82",
+      "archive_sha256": "bfb75ec230336e2ad45905e2dbbb641c78b635631ad6893fbbff88910869551e",
+      "export": {
+        "tiles": 376,
+        "edges": 1394614,
+        "shortcuts": 16216,
+        "transit": 0,
+        "without_way": 0,
+        "rows": 1378398,
+        "rows_sha256": "bce56b4a0859d0e3b3a73b2b7d530ee5d62ede00ac44ac09c2e32727ba76503c"
+      }
+    },
+    "candidate": {
+      "builder": "0e0f8b10a745ce1ef6f00bcaf1fb8d1051cd5a8a16ba00d8a1812285dcf31d17",
+      "extractor": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+      "reader": "089ae5e11ada431fb24b9a48a694cbe91907de2f31a2ee135f09e66b114ce5a6",
+      "tiles": 376,
+      "tile_list_sha256": "38eb29452a18f0da225adb55fe003f219702679e5bf6e855a71449fbedf30381",
+      "archive_sha256": "d0d6cb6f728f1c6721cbf3ec6eb66bf1c65fda17f0f22c5bc714de275557722d",
+      "export": {
+        "tiles": 376,
+        "edges": 1394624,
+        "shortcuts": 16212,
+        "transit": 0,
+        "without_way": 0,
+        "rows": 1378412,
+        "rows_sha256": "d4333d4086666c22981f5035466a340af5b62c6f99a70aa97871f1abbd8834ee"
+      }
+    },
+    "delta": {
+      "reference_export_sha256": "f13613e90917423e017c60cc6564960474a671d84f12c45a447ec70b8f358ec1",
+      "candidate_export_sha256": "70e3582a5cb681885680bdbe3e74bbeaff7ea589ea2b4041112859150aeaabad",
+      "ways": [
+        274989,
+        274988
+      ],
+      "mappings": [
+        1147087,
+        1147077
+      ],
+      "added_ways": 0,
+      "removed_ways": 1,
+      "changed_ways": 274973,
+      "changed_directions": 0,
+      "shared_ids": 965302,
+      "repurposed_ids": 964201,
+      "directed_shapes": {
+        "distinct_keys": [
+          1378394,
+          1378408
+        ],
+        "duplicate_keys": [
+          4,
+          4
+        ],
+        "only_in_reference": 0,
+        "only_in_candidate": 14,
+        "ambiguous_shared": 4,
+        "unique_shared": 1378390,
+        "changed_id": 1377912
+      }
+    },
+    "cross_read": {
+      "reference": {
+        "builder_sha256": "edfca41cc56364608e8316ac6c91bb291783f12b15b8e8e34b14556f8ad10af0",
+        "library_sha256": "2dacd6db1aa09c42085f00f19aa6c5dbcd5f1a8f5afe34389a9dabbc99b7d171",
+        "reader_sha256": "65749ad931a110bf2973ac14b930113f3ed3dc49e4da7f53eae1859d2a22cd72",
+        "source_sha256": "7136044a196b51deb23324aa92de607eb800e447bcd68d75e30e94d08e7816fb",
+        "revision": "a60c7cbfc83e073f50887cd27e0109d02e6b64e5",
+        "archive_sha256": "f10dd438b7763eccccaeaf7e55c8d01898d95cd0fd7cc4fd5117df0fda32b6e3",
+        "patch_sha256": "515a7c701f0db8c0b99691c854ed78588461006dfd28912f385c2d29bad97433"
+      },
+      "candidate_sha256": "c6fd54c494b3eba205baea3213caf972a9a93454b8f28e71fd524a4e0a34d465"
+    },
+    "repeat_reference": {
+      "build": {
+        "builder": "edfca41cc56364608e8316ac6c91bb291783f12b15b8e8e34b14556f8ad10af0",
+        "extractor": "70c24e758a29790416baa04c5e010675a109617ffe0c48c7accbe42e5005187d",
+        "reader": "906f0b9dff11b5fa44ec6fc533697b2b7280ec0fdc30d08d0377e81679799ea1",
+        "tiles": 376,
+        "tile_list_sha256": "1f8231d743867d69b78774f8f8c245334789d7021178ce78fbadf4724a73c6d5",
+        "archive_sha256": "5faa24bd8c6ba2ed6f20bae98aa6f57efc421ff5567028f4d70ffc4343aa9ecb",
+        "export": {
+          "tiles": 376,
+          "edges": 1394614,
+          "shortcuts": 16216,
+          "transit": 0,
+          "without_way": 0,
+          "rows": 1378398,
+          "rows_sha256": "d5d9cb688a386c3805b1d69828cdd16741351a0e2e3226ec1e88393dcf0fb8a5"
+        }
+      },
+      "delta": {
+        "reference_export_sha256": "172cc172f51d96acb355318de74ed899ff2ece01c0d31b43507d80b654eef0b4",
+        "candidate_export_sha256": "70e3582a5cb681885680bdbe3e74bbeaff7ea589ea2b4041112859150aeaabad",
+        "ways": [
+          274989,
+          274988
+        ],
+        "mappings": [
+          1147087,
+          1147077
+        ],
+        "added_ways": 0,
+        "removed_ways": 1,
+        "changed_ways": 274973,
+        "changed_directions": 0,
+        "shared_ids": 965642,
+        "repurposed_ids": 964323,
+        "directed_shapes": {
+          "distinct_keys": [
+            1378394,
+            1378408
+          ],
+          "duplicate_keys": [
+            4,
+            4
+          ],
+          "only_in_reference": 0,
+          "only_in_candidate": 14,
+          "ambiguous_shared": 4,
+          "unique_shared": 1378390,
+          "changed_id": 1377915
+        }
+      }
+    }
+  }
+}

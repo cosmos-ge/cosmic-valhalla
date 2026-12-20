@@ -211,6 +211,19 @@ The 200 × 200 grid was a separate scale check. It is excluded from the three-tr
 
 ### Rebuilding Georgia
 
-The [regional comparison](verification.md#regional-edge-identity) used the same Georgia extract for the pinned build and two independent fork builds. Both fork builds produced the same 376 tiles, archive and way-to-edge export. The pinned version produced 1,147,087 mappings for 274,989 ways. The fork produced 1,147,077 for 274,988 ways.
+The original [regional comparison](verification.md#regional-edge-identity) used the same Georgia extract for the pinned build and two independent fork builds. Both fork builds produced the same 376 tiles, archive and way-to-edge export. The pinned version produced 1,147,087 mappings for 274,989 ways. The fork produced 1,147,077 for 274,988 ways.
 
-**Rebind the lane survey and closures before any switch.** Of 965,408 numeric edge IDs shared between versions, 964,300 now refer to another way or direction. Even a matching way and direction can cover a different segment. This test verifies reproducible base tiles. It provides no lane surveys for real Georgian streets or proof of countrywide offline routing capacity.
+**Rebind the lane survey and closures before any switch.** In the original car index, 964,300 of 965,408 numeric IDs shared between versions referred to another way or direction. Even a matching way and direction can cover a different segment.
+
+The [extended comparison](binding-results.json) at `376ce4f` built the same extract twice per engine with four build threads. The two fork builds again produced identical bytes. The older engine assigned different IDs between builds. Both readers returned identical exports on each individual archive. Archive digests below are abbreviated.
+
+| Older archive vs fork `d0d6cb6f` | Shared car IDs assigned to another way or direction | Unique directed shapes with a different ID, all modes |
+| --- | ---: | ---: |
+| `bfb75ec2` | 964,201 of 965,302 | 1,377,912 of 1,378,390 |
+| `5faa24bd` | 964,323 of 965,642 | 1,377,915 of 1,378,390 |
+
+The columns count different things. The car index compares the meaning of an **ID**. The all-mode scan compares the ID of a **way and ordered shape**. It read 1,378,398 directed base edges per older archive and 1,378,412 from the fork. Four keys were ambiguous in each. The fork added 14 keys and lost none. Geometry alone says nothing about changes in access, signs, turns, speed or connectivity. Use the [exact deployed archive](release.md#replacing-an-existing-valhalla-graph) for any migration.
+
+The synthetic migration test changed or removed all 5,488 edge numbers across the two smaller grids. The draft tool recovered the correct numbers without changing the lane rules. The rebuilt packages replayed 988 queries. Separate checks covered bus-only roads, cycleways, footpaths, a curved way split at an intersection and a tiny road with two indistinguishable directions. That last case produced a review issue and no draft. A private car grant on the bus-only road failed native validation.
+
+These checks supply no real lane surveys or proof of countrywide offline routing capacity.

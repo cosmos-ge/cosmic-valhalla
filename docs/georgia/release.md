@@ -9,7 +9,7 @@ Use the [Valhalla build prerequisites](../../README.md) and initialize the pinne
 ```sh
 git submodule update --init --recursive
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TOOLS=ON -DENABLE_DATA_TOOLS=ON
-cmake --build build --target valhalla_georgia valhalla_build_tiles valhalla_ways_to_edges -j2
+cmake --build build --target valhalla_georgia valhalla_georgia_edges valhalla_build_tiles valhalla_ways_to_edges -j2
 python3 scripts/georgia_pack.py --engine build/valhalla_georgia \
   --tiles /maps/release/valhalla.json /maps/release/survey.json /maps/release/packed
 ```
@@ -72,7 +72,23 @@ The country boundary limits routing to the mapped country. It cannot certify leg
 
 ## Replacing an existing Valhalla graph
 
-Run the [regional comparison](verification.md#regional-edge-identity) before producing the new survey. Assign a fresh release ID even if every numeric GraphId still exists. Rebuild the way and segment mapping, bind each directed survey section against the new geometry and levels, and regenerate closure and delay snapshots. Reject a stale closure or route position before looking up the number in the new graph. Stage the graph, survey and matching policy as one release. Roll back the whole set together.
+**Preserve the exact deployed archive.** Two builds with the old engine and identical inputs produced different numeric IDs in the [regional comparison](verification.md#regional-edge-identity). Recover old way IDs and directed shapes from the deployed bytes. A rebuild can silently attach a closure to another road.
+
+Use the original survey source without package stamps. Get `NEXT_TILE_SHA256` from the approved new graph manifest. The local config must point to that uncompressed tile archive through `mjolnir.tile_extract`. Run this with Python 3.11 or later.
+
+```sh
+python3 scripts/georgia_bind.py --tools build --tiles /maps/next/valhalla.json \
+  --archive-sha256 "$NEXT_TILE_SHA256" --generation "$NEXT_GENERATION" \
+  /maps/current/survey.json /maps/next/review
+```
+
+The scan covers all travel modes. It matches the OSM way and every ordered vertex in integer microdegrees. An existing `edge_id` is used only in the review diff. A new survey may omit that number. Use `--allow-synthetic` for test data.
+
+* `blocked` exits 1. Inspect `review.json` for missing, ambiguous, unbound or overprecise shapes and expired field data. No draft is written. Corrupt or incomplete scans, a changed archive or a native veto abort without publishing the directory.
+* `needs_review` gives `survey.json` and `review.json`. Only the generation and numeric IDs change. The tool checks a temporary package against the native graph in two passes. The recorded package digest is for comparison during review. It confers no authority to publish.
+* Have a second mapper check direction, levels, signs, limits, dates, lane rights and every permitted movement. A matching shape cannot establish any of them. Resolve splits, changed vertices and new roads in the editor. Run `georgia_pack.py` on the reviewed source and approve the resulting package separately.
+
+Regenerate closure and delay snapshots from the correct source records. Reject a stale closure or position before looking up the number in the new graph. Stage the graph, survey and policy as one release. Roll back the whole set together.
 
 ## Before changing the live router
 
