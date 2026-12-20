@@ -117,7 +117,7 @@ if(ENABLE_SERVICES)
 endif()
 
 add_executable(georgia_compare EXCLUDE_FROM_ALL georgia/compare.cc)
-target_link_libraries(georgia_compare PRIVATE valhalla)
+target_link_libraries(georgia_compare PRIVATE valhalla $<$<BOOL:${ENABLE_COVERAGE}>:gcov>)
 target_compile_definitions(georgia_compare PRIVATE GEORGIA_CANDIDATE)
 add_subdirectory(georgia)
 
