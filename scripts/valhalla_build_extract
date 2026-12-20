@@ -86,22 +86,27 @@ class TileResolver:
         if self._tar_obj:
             self._tar_obj.close()
 
-    def add_to_tar(self, tar: tarfile.TarFile):
+    def add_to_tar(self, tar: tarfile.TarFile, epoch: Optional[int] = None):
         """
         Adds the self.matched_paths to the passed tar file.
         """
-        # deduplicate the list (geojson variant might've added dups)
-        # since 3.7 python dicts are insertion-ordered, so order is preserved
-        for t in list(dict.fromkeys(self.matched_paths)):
+        def metadata(member):
+            if epoch is None:
+                return member
+            if not member.isfile():
+                raise ValueError("A reproducible tile must be a regular file")
+            return get_tar_info(member.name, member.size, epoch)
+
+        # Overlapping GeoJSON regions can select a tile more than once.
+        paths = dict.fromkeys(self.matched_paths)
+        for t in paths if epoch is None else sorted(paths):
             LOGGER.debug(f"Adding tile {t} to the tar file")
-            # Normalize path to use forward slashes, fixes issues when running on Windows
             normalized_path = str(t).replace("\\", "/")
             if self._is_tar:
-                tar_member = self._tar_obj.getmember(normalized_path)
-                tar.addfile(tar_member, self._tar_obj.extractfile(tar_member.name))
+                member = metadata(self._tar_obj.getmember(normalized_path))
+                tar.addfile(member, self._tar_obj.extractfile(normalized_path))
             else:
-                tar.add(str(self.path.joinpath(normalized_path)), arcname=normalized_path)
-                tar_member = tar.getmember(normalized_path)
+                tar.add(str(self.path / normalized_path), arcname=normalized_path, filter=metadata)
 
 
 description = "Builds a tar extract from the tiles in mjolnir.tile_dir to the path specified in mjolnir.tile_extract."
@@ -126,6 +131,11 @@ parser.add_argument(
     help="If specified, will build an extract from an existing tar file at 'mjolnir.tile_extract' and save it to this specified path.",
     type=str,
     default="",
+)
+parser.add_argument(
+    "--source-date-epoch",
+    type=int,
+    help="Build reproducible archives with fixed metadata and this Unix timestamp in seconds.",
 )
 parser.add_argument("-O", "--overwrite", help="Overwrites an output tar file", action="store_true")
 parser.add_argument(
@@ -360,11 +370,11 @@ def get_tile_id(path: str) -> int:
     return int(level) | (int(idx.replace("/", "")) << 3)
 
 
-def get_tar_info(name: str, size: int) -> tarfile.TarInfo:
+def get_tar_info(name: str, size: int, epoch: Optional[int] = None) -> tarfile.TarInfo:
     """Creates and returns a tarinfo object"""
     tarinfo = tarfile.TarInfo(name)
     tarinfo.size = size
-    tarinfo.mtime = int(time())
+    tarinfo.mtime = int(time()) if epoch is None else epoch
     tarinfo.type = tarfile.REGTYPE
 
     return tarinfo
@@ -391,9 +401,19 @@ def write_index_to_tar(tar_fp_: Path):
             tar.write(struct.pack(INDEX_BIN_FORMAT, *entry))
 
 
-def create_extracts(config_: dict, do_traffic: bool, tile_resolver_: TileResolver, extract_fp: Path):
+def create_extracts(
+    config_: dict,
+    do_traffic: bool,
+    tile_resolver_: TileResolver,
+    extract_fp: Path,
+    source_date_epoch: Optional[int] = None,
+):
     """Actually creates the tar ball. Break out of main function for testability."""
-    tiles_count = len(tile_resolver_.matched_paths)
+    # The reader expects index.bin immediately after a single header block.
+    # Out-of-range timestamps add a PAX extension before that first member.
+    if source_date_epoch is not None and not 0 <= source_date_epoch < 1 << 33:
+        raise ValueError("The source date must fit an 11-digit octal tar timestamp")
+    tiles_count = len(set(tile_resolver_.matched_paths))
     if not tiles_count:
         LOGGER.critical(f"Couldn't find usable tiles in {tile_resolver_.path}")
         sys.exit(1)
@@ -407,8 +427,8 @@ def create_extracts(config_: dict, do_traffic: bool, tile_resolver_: TileResolve
     # TODO: come up with a smarter strategy to cluster the tiles in the tar
     extract_fp.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(extract_fp, "w") as tar:
-        tar.addfile(get_tar_info(INDEX_FILE, index_size), index_fd)
-        tile_resolver_.add_to_tar(tar)
+        tar.addfile(get_tar_info(INDEX_FILE, index_size, source_date_epoch), index_fd)
+        tile_resolver_.add_to_tar(tar, source_date_epoch)
 
     write_index_to_tar(extract_fp)
 
@@ -434,7 +454,7 @@ def create_extracts(config_: dict, do_traffic: bool, tile_resolver_: TileResolve
         in_fileobj = tar_in.fileobj
 
         # add the index file as first data
-        tar_traffic.addfile(get_tar_info(INDEX_FILE, index_size), index_fd)
+        tar_traffic.addfile(get_tar_info(INDEX_FILE, index_size, source_date_epoch), index_fd)
         index_fd.close()
 
         # loop over all routing tiles and create fixed-size traffic tiles
@@ -465,7 +485,7 @@ def create_extracts(config_: dict, do_traffic: bool, tile_resolver_: TileResolve
             # create the traffic tile
             traffic_size = TRAFFIC_SPEED_SIZE * tile_header.directededgecount_
             tar_traffic.addfile(
-                get_tar_info(tile_in.name, len(header_bytes) + traffic_size),
+                get_tar_info(tile_in.name, len(header_bytes) + traffic_size, source_date_epoch),
                 BytesIO(header_bytes + b"\0" * traffic_size),
             )
 
@@ -547,7 +567,7 @@ def main():
     else:
         tile_resolver.matched_paths = tile_resolver.normalized_tile_paths
 
-    create_extracts(config, args.with_traffic, tile_resolver, tiles_extract_out)
+    create_extracts(config, args.with_traffic, tile_resolver, tiles_extract_out, args.source_date_epoch)
 
 
 if __name__ == "__main__":

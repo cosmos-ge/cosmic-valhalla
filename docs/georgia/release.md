@@ -14,6 +14,8 @@ python3 scripts/georgia_pack.py --engine build/valhalla_georgia \
   --tiles /maps/release/valhalla.json /maps/release/survey.json /maps/release/packed
 ```
 
+For a reproducible base archive, run `build/valhalla_build_extract -c valhalla.json --source-date-epoch "$EPOCH"` with the source timestamp in whole Unix seconds. This sorts unique tiles and normalizes member names, ownership, permissions and timestamps, including the traffic skeleton when requested. Identical input tiles and settings are required. Compare the archive digest and each edge mapping before reusing any binding. The flag leaves the source files untouched.
+
 * The input is a [v1 survey](v1.schema.json) of kind `survey`, without a `tiles` field. Use one immutable local extract and the same tile configuration for the map matcher and publication. Tile paths resolve relative to the directory containing the configuration during packing. The CLI rejects remote tile URLs. Do not modify the tile store in place.
 * Use the exact directed GraphId, OSM way and shape of every road including closed roads. Match endpoints at the correct level. Resolve ambiguous matches in the editor. A directed edge may occur only once. Turns must follow native node adjacency or an explicit level transition. Map each road and each permitted movement manually. Native tagging can veto the survey and cannot grant a lane that the survey omitted.
 * The first read discovers all referenced tile and endpoint stamps. Each row is `[tile_base, dataset_id, build_id, tile_checksum]`. The second read verifies the same tiles and the original survey kind. An invalid build fails before publishing the directory. The two outputs are `lanes.json` and `manifest.json`. A new release needs a new directory and generation.

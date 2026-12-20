@@ -3,12 +3,49 @@
 import argparse
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 from benchmark import build, hashes, sha
 from common import HERE
 from package_replay import check
+
+
+def check_archive(tools, work):
+    def stamps(config):
+        command = [
+            tools / "valhalla_georgia",
+            "--tiles",
+            config,
+            "--generation",
+            "benchmark-v1",
+            "--allow-synthetic",
+            "--tile-manifest",
+            "survey.json",
+        ]
+        return json.loads(subprocess.check_output(command, cwd=work, timeout=120))
+
+    loose = stamps("valhalla.json")
+    subprocess.run(
+        [
+            sys.executable,
+            tools / "valhalla_build_extract",
+            "-c",
+            "valhalla.json",
+            "--source-date-epoch",
+            "1797196859",
+        ],
+        cwd=work,
+        check=True,
+        timeout=120,
+        stdout=subprocess.DEVNULL,
+    )
+    settings = json.loads((work / "valhalla.json").read_bytes())
+    settings["mjolnir"]["tile_dir"] = "./absent"
+    (work / "archive.json").write_text(json.dumps(settings))
+    assert loose and stamps("archive.json") == loose, "tile identity changed inside tar"
+    return sha(work / "tiles.tar")
 
 
 def main():
@@ -29,6 +66,7 @@ def main():
                 work = root / f"{topology}-{i}"
                 work.mkdir()
                 stats = build(tools, config, work, size, topology)
+                stats["archive_sha256"] = check_archive(tools, work)
                 runs.append(
                     dict(inputs=dict(size=size, topology=topology), generated=hashes(work), **stats)
                 )
@@ -36,7 +74,8 @@ def main():
             (work / "inputs.json").write_text(json.dumps(runs[1]))
             receipt = check(tools / "valhalla_georgia", args.offline.resolve(), work, 32)
             binaries = {
-                tool: sha(tools / tool) for tool in ("valhalla_build_tiles", "valhalla_ways_to_edges")
+                tool: sha(tools / tool)
+                for tool in ("valhalla_build_tiles", "valhalla_ways_to_edges", "valhalla_build_extract")
             }
             print(json.dumps(dict(binaries=binaries, rebuilt=runs[1], replay=receipt), sort_keys=True))
 

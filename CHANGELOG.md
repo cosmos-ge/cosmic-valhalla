@@ -13,6 +13,7 @@
    * FIXED: don't apply destination only penalty on always allowed edges [#6599](https://github.com/valhalla/valhalla/pull/6599)
 * **Enhancement**
    * Add opt-in offline routing and rerouting for surveyed Georgian lanes with bilingual turn instructions.
+   * Add `--source-date-epoch` to reproduce routing and traffic extracts from identical tiles.
    * ADDED: Support more `bridge` tag values [#6544](https://github.com/valhalla/valhalla/pull/6544)
    * ADDED: `turn_restrictions` layer to `/tile` [#6536](https://github.com/valhalla/valhalla/pull/6536)
    * CHANGED: higher max edgeinfo offset [#6552](https://github.com/valhalla/valhalla/pull/6552)
