@@ -196,7 +196,7 @@ def actor(exe, work, startup, label, preparation=None):
                 distance,
                 len(body.encode()),
                 obj.get("weight_ms"),
-                body if lanes else None,
+                body,
                 stats,
             )
 
@@ -293,6 +293,7 @@ def compare(baseline, candidate, work, n, samples, shortest, topology, arterial,
             signs = defaultdict(list)
             first_two = defaultdict(list)
             bearings = Counter()
+            changed_replies = changed_shapes = 0
             counters = {"warmup": Counter(), "measured": Counter()}
             distinct = set()
             goals = set()
@@ -340,7 +341,7 @@ def compare(baseline, candidate, work, n, samples, shortest, topology, arterial,
                         )
                     if weight is not None:
                         weights[label] = weight
-                        replies[label] = body
+                    replies[label] = body
                     distances[label] = meters
                     if i < 2:
                         first_two[label].append(round(ns / 1000, 2))
@@ -350,6 +351,13 @@ def compare(baseline, candidate, work, n, samples, shortest, topology, arterial,
                 assert weights["georgia"] == weights["unprepared"], (regime, i, weights)
                 assert replies["georgia"] == replies["unprepared"], (regime, i, "different guidance")
                 if i >= 12:
+                    if replies["fork"] != replies["backend"]:
+                        backend = json.loads(replies["backend"])
+                        fork = json.loads(replies["fork"])
+                        changed_replies += backend != fork
+                        changed_shapes += (
+                            backend["trip"]["legs"][0]["shape"] != fork["trip"]["legs"][0]["shape"]
+                        )
                     distinct.add((a["lon"], a["lat"]))
                     bearings[a["heading"]] += 1
                     goals.add((b["lon"], b["lat"]))
@@ -363,6 +371,8 @@ def compare(baseline, candidate, work, n, samples, shortest, topology, arterial,
             results[regime] = {
                 "queries": samples,
                 "heading_counts": dict(sorted(bearings.items())),
+                "fork_changed_replies": changed_replies,
+                "fork_changed_shapes": changed_shapes,
                 "prepared_search": counters,
                 "distinct_origins": len(distinct),
                 "distinct_destinations": len(goals),

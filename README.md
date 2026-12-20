@@ -20,7 +20,7 @@ Valhalla is an open source routing engine and accompanying libraries for use wit
 
 The [Georgia router](docs/georgia/README.md) uses surveyed lane connections, vehicle permissions,
 closures and signs for offline routes and reroutes. Try the synthetic Vake trip with the standalone
-build. The ordinary Valhalla actor keeps its existing behavior.
+build. Ordinary route requests continue to use this fork’s Valhalla actor.
 
 ## Build Status
 

@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from benchmark import corpus, hashes
+from benchmark import corpus, hashes, sha
 from common import ALL, HERE, request
 
 
@@ -93,12 +93,21 @@ def check(native, offline, work, samples):
             assert len(replay.splitlines()) == len(cases)
             total += len(cases)
             replies.update(replay)
+        run([offline, *flags, "--tiles", config, archive], folder, refusal="native_tiles_unavailable")
         run([offline, "--package-sha256", digest, archive], folder, refusal="synthetic_disabled")
         data["tiles"][0][-1] ^= 1
         archive.write_text(json.dumps(data))
         run(portable, folder, refusal="package_mismatch")
         run(actor, work, refusal="tile_mismatch")
-        return dict(**receipt, cases=total, modes=modes, replies_sha256=replies.hexdigest())
+        return dict(
+            **receipt,
+            cases=total,
+            modes=modes,
+            replies_sha256=replies.hexdigest(),
+            native_sha256=sha(native),
+            offline_sha256=sha(offline),
+            offline_refused_tiles=True,
+        )
 
 
 if __name__ == "__main__":

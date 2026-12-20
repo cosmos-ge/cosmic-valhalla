@@ -346,60 +346,56 @@ bool redundant_lap(const Graph& g,
                    int64_t revisit,
                    const Step& next,
                    std::span<const LaneOption> choices) {
-  const auto& road = g.roads[next.road];
-  if (!entries)
-    entries = bit(first - road.first);
   const LaneOption single{next.entry, next.exit, next.move};
   if (choices.empty())
     choices = std::span(&single, 1);
-
-  // An adjacent lane is interchangeable only at a destination that accepts either.
+  const auto finish = revisit + next.time;
   const auto& end = q.locations.back();
-  auto alternative = [&](Id entry, Id exit, Id move) {
-    auto direct = evaluate(g, q.policy, entry, exit, offset, next.end, move, margin);
-    if (!direct || arrival + direct->time > revisit + next.time)
+  const bool last = next.leg + 2 == q.locations.size() && end.lane == none;
+  auto equivalent = [&](const LaneOption& option) {
+    const auto direct =
+        evaluate(g, q.policy, option.entry, option.exit, offset, next.end, option.movement, margin);
+    // A temporary turn ban and a later entry closure cannot justify circling.
+    // A middle lane closed for the entire interval can force a different approach.
+    if (!direct || arrival + direct->time > finish ||
+        !open_at(g, q.policy, *direct, arrival, finish - arrival + 1))
       return false;
-    auto open = [&](int64_t start) {
-      if (!open_at(g, q.policy, *direct, start))
+    if (option.movement == none)
+      return last || std::any_of(choices.begin(), choices.end(),
+                                 [&](auto lane) { return lane.exit == option.exit; });
+    const auto target = g.moves[option.movement].to;
+    const auto road = g.lanes[target].road;
+    if (road != g.lanes[g.moves[next.move].to].road)
+      return false;
+    uint32_t length = 0;
+    if (std::none_of(choices.begin(), choices.end(),
+                     [&](auto lane) { return g.moves[lane.movement].to == target; })) {
+      // Different target lanes are interchangeable only at an unrestricted destination.
+      if (!last || (road != end.road && road != end.opposite))
         return false;
-      if (move == none)
-        return true;
-      auto target = g.moves[move].to;
-      const auto& r = g.roads[g.lanes[target].road];
-      uint32_t length = 0;
-      if (std::none_of(choices.begin(), choices.end(),
-                       [&](auto lane) { return g.moves[lane.movement].to == target; })) {
-        if (next.leg + 2 != q.locations.size() || end.lane != none)
-          return false;
-        if (g.lanes[target].road == end.road)
-          length = end.offset;
-        else if (g.lanes[target].road == end.opposite)
-          length = r.length() - end.offset;
-        else
-          return false;
-      }
-      auto onward = evaluate(g, q.policy, target, target, 0, length);
-      return onward && open_at(g, q.policy, *onward, start + direct->time);
-    };
-    // Replay the same departure and the later crossing, preserving the original change window.
-    return open(arrival) || open(revisit + next.time - direct->time);
+      length = road == end.road ? end.offset : g.roads[road].length() - end.offset;
+    }
+    const auto onward = evaluate(g, q.policy, target, target, 0, length);
+    const auto crossing = arrival + direct->time;
+    return onward && open_at(g, q.policy, *onward, crossing, finish - crossing + 1);
   };
 
-  auto reachable = [&](Id entry) {
-    if (next.move == none)
-      return std::any_of(choices.begin(), choices.end(),
-                         [&](auto lane) { return alternative(entry, lane.exit, none); });
-    auto destination = g.lanes[g.moves[next.move].to].road;
-    for (Id exit = road.first; exit < road.limit; ++exit)
-      for (Id movement : g.lanes[exit].outgoing)
-        if (g.lanes[g.moves[movement].to].road == destination && alternative(entry, exit, movement))
-          return true;
-    return false;
-  };
-  for (Id entry = road.first; entry < road.limit; ++entry)
-    if ((entries & bit(entry - road.first)) && !reachable(entry))
-      return false;
-  return true;
+  // A driver with an unknown lane needs a single instruction valid from every approach.
+  State origin{first, offset, next.leg};
+  origin.possible = entries;
+  origin.margin = margin;
+  bool reachable = false;
+  expand_choices(g, q, {origin, none, 0, {}}, false,
+                 [&](const Step& s, const Options& options, const Offsets&, uint16_t) {
+                   if (reachable || (s.move == none) != (next.move == none) || s.end != next.end)
+                     return;
+                   if (s.move != none && s.end - offset + next.margin < margin)
+                     return;
+                   reachable = options.empty()
+                                   ? equivalent({s.entry, s.exit, s.move})
+                                   : std::all_of(options.begin(), options.end(), equivalent);
+                 });
+  return reachable;
 }
 
 bool valid_at(const Graph& g,

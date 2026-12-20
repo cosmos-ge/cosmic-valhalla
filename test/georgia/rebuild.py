@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from benchmark import build, hashes
+from benchmark import build, hashes, sha
 from common import HERE
 from package_replay import check
 
@@ -35,7 +35,10 @@ def main():
             assert runs[0] == runs[1], "non-reproducible build"
             (work / "inputs.json").write_text(json.dumps(runs[1]))
             receipt = check(tools / "valhalla_georgia", args.offline.resolve(), work, 32)
-            print(json.dumps(dict(rebuilt=runs[1], replay=receipt), sort_keys=True))
+            binaries = {
+                tool: sha(tools / tool) for tool in ("valhalla_build_tiles", "valhalla_ways_to_edges")
+            }
+            print(json.dumps(dict(binaries=binaries, rebuilt=runs[1], replay=receipt), sort_keys=True))
 
 
 if __name__ == "__main__":

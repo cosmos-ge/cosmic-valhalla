@@ -92,7 +92,18 @@ def main():
         ordinary = measure([*command, archive], folder, queries)
         prepared = measure([*command, "--prepare-once", archive], folder, queries)
         assert ordinary["replies_sha256"] == prepared["replies_sha256"]
-        print(json.dumps(dict(**receipt, calls=len(queries), ordinary=ordinary, prepared=prepared)))
+        print(
+            json.dumps(
+                dict(
+                    **receipt,
+                    calls=len(queries),
+                    ordinary=ordinary,
+                    prepared=prepared,
+                    native_sha256=sha(args.native),
+                    offline_sha256=sha(args.offline),
+                )
+            )
+        )
 
 
 if __name__ == "__main__":

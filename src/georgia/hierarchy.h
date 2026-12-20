@@ -101,7 +101,9 @@ struct Hierarchy {
 
 class IndexedSearch {
 public:
-  explicit IndexedSearch(std::shared_ptr<const Hierarchy> index = {}) : index_(std::move(index)) {
+  explicit IndexedSearch(std::shared_ptr<const Hierarchy> index = {},
+                         size_t staging_limit = max_visits * 2)
+      : index_(std::move(index)), staging_limit_(std::min<size_t>(staging_limit, max_visits * 2)) {
   }
   std::shared_ptr<const Hierarchy> index() const {
     return index_;
@@ -111,7 +113,7 @@ public:
   }
   bool base_for(const Policy& p) const;
   bool has_tree(const Position& goal) const {
-    return complete_ && goal_ == goal;
+    return sweep_ == Sweep::Complete && goal_ == goal;
   }
   Cost distance_to_goal(Id lane) const {
     auto& label = reverse_.labels[lane];
@@ -133,7 +135,11 @@ private:
     using Rank = std::tuple<Cost, Cost, Id>;
     std::vector<Rank> queue;
     void begin(size_t n);
-    void visit(Id lane, Cost cost, Id arc, Id seed = none, Cost bound = {});
+    bool try_visit(size_t capacity, Id lane, Cost cost, Id arc, Id seed = none, Cost bound = {});
+    void visit(Id lane, Cost cost, Id arc, Id seed = none, Cost bound = {}) {
+      if (!try_visit(max_visits * 2, lane, cost, arc, seed, bound))
+        throw Error("search_limit");
+    }
     Rank pop();
   };
   struct Solution {
@@ -144,7 +150,12 @@ private:
   struct Visits {
     const Budget& budget;
     Stats& stats;
+    uint32_t stale = 0;
     void count();
+    void discard() {
+      if (++stale % 64 == 0)
+        budget.check();
+    }
   };
   void approach(Search& side, bool backward, Solution& answer, Visits& visits);
   void connect(Solution& answer, Visits& visits);
@@ -155,10 +166,11 @@ private:
                    const Budget& budget) const;
   std::shared_ptr<const Hierarchy> index_;
   Search forward_, reverse_, staging_;
-  bool warming_ = false;
+  enum class Sweep : uint8_t { Idle, Warming, Complete, Abandoned };
+  Sweep sweep_ = Sweep::Idle;
+  size_t staging_limit_;
   size_t remaining_ = 0;
   Position goal_;
-  bool complete_ = false;
   std::vector<Step> ends_;
 };
 

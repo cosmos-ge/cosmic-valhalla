@@ -14,12 +14,25 @@ from common import ALL, Engine, at, request
 from dense import district
 
 
+def summarize(records):
+    ordinary, prepared = [[row[name][0] for row in records] for name in ("ordinary", "prepared")]
+    return dict(
+        samples=len(records),
+        ordinary_first=sum(row["ordinary_first"] for row in records),
+        repaired=sum(row["repair"] for row in records),
+        changed_paths=sum(row["changed"] for row in records),
+        median_settled={
+            name: median(row[name][1] for row in records) for name in ("ordinary", "prepared")
+        },
+        timings=dict(ordinary=describe(ordinary), prepared=describe(prepared)),
+        p50_ratio=round(median(ordinary) / median(prepared), 2),
+    )
+
+
 def run(exe, path, doc, mode, probes):
-    times, visits = defaultdict(list), defaultdict(list)
+    events = defaultdict(list)
     target = at(str(len(doc["roads"]) - 1), 0.8)
     digest = hashlib.sha256()
-    repaired = 0
-    changed = 0
     # A separate worker chooses an interior road on the clear path for each closure.
     with Engine(exe, path) as scout:
         clear = [
@@ -60,29 +73,31 @@ def run(exe, path, doc, mode, probes):
             digest.update(json.dumps(q, sort_keys=True, separators=(",", ":")).encode() + b"\n")
             runs = [("ordinary", ordinary), ("prepared", cached)]
             replies = []
-            if i % 2:
+            # Each four-probe block has the same event mix. Swap order per block.
+            if (i // 4) % 2:
                 runs.reverse()
+            record = dict(ordinary_first=runs[0][0] == "ordinary")
             for name, engine in runs:
                 answer = engine(q)
                 assert "polyline6" in answer and answer["steps"]
                 replies.append(answer)
-                times[name].append(engine.stats["ns"])
-                visits[name].append(engine.stats["settled"])
+                record[name] = (engine.stats["ns"], engine.stats["settled"])
             assert replies[0] == replies[1], (mode, i)
             if i % 4 == 0:
                 assert all(row[0] != middle for row in replies[0]["sections"])
-            changed += replies[0]["sections"] != clear[i]["sections"]
             assert cached.stats["overlay"] and cached.stats["reused"]
-            repaired += cached.stats["repair"]
+            record["changed"] = replies[0]["sections"] != clear[i]["sections"]
+            record["repair"] = cached.stats["repair"]
+            kind = {0: "closure", 2: "on_route_delay"}.get(i % 4, "sampled_delay")
+            events[kind].append(record)
+    groups = {kind: summarize(records) for kind, records in events.items()}
+    if not len(probes) % 8:
+        assert all(g["ordinary_first"] * 2 == g["samples"] for g in groups.values())
     return dict(
         samples=len(probes),
         warmups=warmups,
         requests_sha256=digest.hexdigest(),
-        repaired=repaired,
-        changed_paths=changed,
-        median_settled={name: median(v) for name, v in visits.items()},
-        timings={name: describe(t) for name, t in times.items()},
-        p50_ratio=round(median(times["ordinary"]) / median(times["prepared"]), 2),
+        events=groups,
     )
 
 

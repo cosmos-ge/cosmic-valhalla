@@ -133,6 +133,62 @@ class Windows(unittest.TestCase):
             self.assertIn("steps", clear)
             self.assertEqual(router(dict(q, arrive_by=MONDAY + 120)), clear)
 
+    def test_longer_loop_still_synchronizes_all_lanes_when_the_short_return_closes(self):
+        west = [round(A[0] - 0.001, 6), A[1]]
+        for delay in (5, 60):
+            first = road(
+                "in",
+                [A, B],
+                [
+                    lane(MOTOR, turn("end"), turn("back", "uturn")),
+                    lane(
+                        MOTOR,
+                        turn("end", delay_s=delay),
+                        turn("back", "uturn", 2),
+                        change_left=[[0.4, 1]],
+                    ),
+                ],
+            )
+            returning = road(
+                "back",
+                [B, A],
+                [lane(MOTOR, turn("in", "uturn", i, closed=ban), turn("west", lane=i)) for i in (1, 2)],
+            )
+            roads = [
+                first,
+                returning,
+                road("west", [A, west], [lane(MOTOR, turn("east", "uturn", i)) for i in (1, 2)]),
+                road("east", [west, A], [lane(MOTOR, turn("in", lane=i)) for i in (1, 2)]),
+                road("end", [B, C], [lane(MOTOR)]),
+            ]
+            for router in self.routers(roads):
+                q = request(self.data, "auto", at("in", 0.9), at("end", 1), reroute=True)
+                for start, expected in [
+                    (MONDAY, ["in", "back", "west", "east", "in", "end"]),
+                    (MONDAY - 300, ["in", "back", "in", "end"]),
+                ]:
+                    reply = router(dict(q, departure=start))
+                    self.assertEqual([s["road"] for s in reply.get("steps", [])], expected, reply)
+                    self.assertLess(reply["time_ms"], 60000)
+                    self.assertEqual(len(reply["steps"][0]["lane_options"]), 2)
+
+    def test_closing_an_entry_lane_after_leaving_cannot_justify_a_waiting_loop(self):
+        later = [dict(modes=["auto"], days=[1], from_minute=481, to_minute=500)]
+        for gates in ({}, {"closed": later}):
+            first = road(
+                "in",
+                [A, B],
+                [
+                    lane(MOTOR, turn("back", "uturn"), change_right=[[0, 1]], **gates),
+                    lane(MOTOR, turn("side", closed=ban)),
+                ],
+            )
+            returning = road("back", [B, A], [lane(MOTOR, turn("in", "uturn", 2, delay_s=60))])
+            for router in self.routers([first, returning, road("side", [B, C], [lane(MOTOR)])]):
+                for options in ({}, {"arrive_by": MONDAY + 300}):
+                    q = request(self.data, "auto", at("in", 0, 1), at("side", 1), **options)
+                    self.assertEqual(router(q), {"error": "no_route"})
+
     def test_appointment_on_a_cycle_resets_visited_lanes_at_the_waypoint(self):
         # Nodes form a three-by-three grid. Each allowed movement has its own signal delay.
         links = {

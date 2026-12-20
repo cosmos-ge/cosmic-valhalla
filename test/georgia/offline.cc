@@ -1,3 +1,5 @@
+#include "../../src/georgia/search.h"
+
 #include <valhalla/georgia/offline.h>
 #include <valhalla/georgia/router.h>
 
@@ -46,6 +48,39 @@ void closed_exit(const std::string& survey) {
   check(router.route(clear, grant) == expected);
 }
 
+void saturated_sweep(const std::string& survey) {
+  using namespace valhalla::georgia;
+  using namespace valhalla::georgia::detail;
+  auto graph = load(survey, {"vake-fixture-v1", true});
+  const Interrupt interrupt;
+  Budget budget{Clock::now(), interrupt};
+  auto q =
+      parse(*graph,
+            R"({"version":1,"generation":"vake-fixture-v1","mode":"taxi","departure":1767585600,)"
+            R"("reroute":true,"locations":[{"road":"feeder","along":0.1},{"road":"park","along":1}]})",
+            {true, false}, budget);
+  Tree tree;
+  // One slot admits the park seed but cannot hold both incoming approaches.
+  tree.accelerator = IndexedSearch(Hierarchy::build(*graph, q.policy, budget), 1);
+  Stats stats;
+  auto route = [&] {
+    stats = {};
+    return serialize(*graph, q, tree.solve(*graph, q, budget, stats), budget);
+  };
+  auto expected = route();
+  check(stats.indexed && !stats.maintenance);
+  check(route() == expected && stats.maintenance && !stats.reused_destination);
+  for (int i = 0; i < 3; ++i)
+    check(route() == expected && !stats.maintenance && !stats.reused_destination);
+
+  auto feeder = graph->find("feeder");
+  q.locations.back() = {feeder, graph->roads[feeder].length()};
+  expected = route();
+  for (int i = 0; i < 32 && !stats.reused_destination; ++i)
+    check(route() == expected);
+  check(stats.reused_destination);
+}
+
 void replay(Worker worker, unsigned index) {
   valhalla_georgia_error error{};
   size_t size = 0;
@@ -90,6 +125,7 @@ int main(int argc, char** argv) {
     auto parent = open(survey.data(), survey.size(), 1);
     check(parent && !error.code[0]);
     closed_exit(survey);
+    saturated_sweep(survey);
     survey.clear();
     auto prepare = [&](unsigned grants, valhalla_georgia_cancelled cancelled = nullptr) {
       return valhalla_georgia_prepare(parent.get(), query, sizeof(query) - 1, grants, cancelled,

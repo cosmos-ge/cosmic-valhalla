@@ -116,6 +116,8 @@ private:
     if (arc.from == arc.to)
       return;
     auto& out = vertices[arc.from].out;
+    if (out.size() >= 64)
+      budget.check();
     for (Id old : out) {
       if (h.arcs[old].to == arc.to) {
         // Active arcs are never children of a shortcut until their endpoint is contracted.
@@ -221,15 +223,21 @@ void IndexedSearch::Search::begin(size_t n) {
   labels.resize(n);
 }
 
-void IndexedSearch::Search::visit(Id lane, Cost cost, Id arc, Id seed, Cost bound) {
+bool IndexedSearch::Search::try_visit(size_t capacity,
+                                      Id lane,
+                                      Cost cost,
+                                      Id arc,
+                                      Id seed,
+                                      Cost bound) {
   auto& label = labels[lane];
   if (label.epoch == epoch && label.weight <= cost)
-    return;
+    return true;
+  if (queue.size() >= capacity)
+    return false;
   label = {cost, arc, seed, epoch};
-  if (queue.size() >= max_visits * 2)
-    throw Error("search_limit");
   queue.emplace_back(cost + bound, -cost, lane);
   std::push_heap(queue.begin(), queue.end(), std::greater<Rank>());
+  return true;
 }
 
 IndexedSearch::Search::Rank IndexedSearch::Search::pop() {
@@ -252,8 +260,10 @@ void IndexedSearch::approach(Search& side, bool backward, Solution& answer, Visi
     const auto [cost, negative, id] = side.pop();
     if (cost >= answer.weight)
       break;
-    if (side.labels[id].weight != cost)
+    if (side.labels[id].weight != cost) {
+      visits.discard();
       continue;
+    }
     visits.count();
     if (!backward) {
       const auto& suffix = reverse_.labels[id];
@@ -261,7 +271,7 @@ void IndexedSearch::approach(Search& side, bool backward, Solution& answer, Visi
         answer.weight = cost + suffix.weight;
         answer.joint = id;
       }
-      if (complete_)
+      if (sweep_ == Sweep::Complete)
         continue;
     }
     if (h.core[id] != none) {
@@ -286,12 +296,19 @@ void IndexedSearch::advance_tree(const Graph& g, Visits& visits) {
   const auto now = Clock::now();
   if (visits.budget.deadline - now < milliseconds(10) || h.roads.size() >= max_visits / 3)
     return;
-  if (!warming_) {
+  // Stale labels can accumulate across calls. Saturating optional work must never
+  // discard a solved route or restart the same partial sweep at every fix.
+  auto abandon = [&] {
+    staging_ = {};
+    sweep_ = Sweep::Abandoned;
+  };
+  if (sweep_ == Sweep::Idle) {
     staging_.begin(h.roads.size());
     for (Id i = 0; i < ends_.size(); ++i)
-      staging_.visit(ends_[i].entry, cost_of(g, ends_[i]), none, i);
+      if (!staging_.try_visit(staging_limit_, ends_[i].entry, cost_of(g, ends_[i]), none, i))
+        return abandon();
     remaining_ = h.contracted.size();
-    warming_ = true;
+    sweep_ = Sweep::Warming;
   }
   while (!staging_.queue.empty() || remaining_) {
     if (stats.maintenance >= 4096 || stats.settled >= max_visits ||
@@ -305,11 +322,13 @@ void IndexedSearch::advance_tree(const Graph& g, Visits& visits) {
         continue;
       if (h.core[id] != none) {
         for (const auto& link : h.neighbours(h.core[id], true))
-          staging_.visit(link.next, cost + link.weight, link.arc);
+          if (!staging_.try_visit(staging_limit_, link.next, cost + link.weight, link.arc))
+            return abandon();
       } else {
         for (Id edge : h.down[id]) {
           const auto& arc = h.arcs[edge];
-          staging_.visit(arc.from, cost + arc.weight, edge);
+          if (!staging_.try_visit(staging_limit_, arc.from, cost + arc.weight, edge))
+            return abandon();
         }
       }
       continue;
@@ -326,8 +345,7 @@ void IndexedSearch::advance_tree(const Graph& g, Visits& visits) {
     }
   }
   std::swap(staging_, reverse_);
-  complete_ = true;
-  warming_ = false;
+  sweep_ = Sweep::Complete;
 }
 
 void IndexedSearch::connect(Solution& answer, Visits& visits) {
@@ -389,8 +407,10 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
     auto& side = backward ? reverse_ : forward_;
     const auto& other = backward ? forward_ : reverse_;
     const auto [key, negative, id] = side.pop();
-    if (side.labels[id].weight != -negative)
+    if (side.labels[id].weight != -negative) {
+      visits.discard();
       continue;
+    }
     visits.count();
     auto candidates = h.neighbours(h.core[id], backward);
     for (const auto& link : candidates) {
@@ -439,14 +459,13 @@ Plan IndexedSearch::solve(const Graph& g,
   stats.indexed = true;
   const auto& goal = q.locations.back();
   const bool same = goal_ == goal;
-  stats.reused_destination = same && complete_;
+  stats.reused_destination = has_tree(goal);
   Visits visits{budget, stats};
   Solution answer;
   if (!stats.reused_destination) {
     if (!same)
-      warming_ = false;
+      sweep_ = Sweep::Idle;
     goal_ = {};
-    complete_ = false;
     reverse_.begin(g.lanes.size());
     ends_.clear();
     for (auto road : {goal.road, goal.opposite}) {
@@ -482,11 +501,12 @@ Plan IndexedSearch::solve(const Graph& g,
   if (!forward_.boundary.empty() && !reverse_.boundary.empty())
     connect(answer, visits);
   auto plan = reconstruct(g, starts, answer, budget);
-  if (same && !complete_ && q.reroute && !plan.steps.empty()) {
+  if (same && !stats.reused_destination && sweep_ != Sweep::Abandoned && q.reroute &&
+      !plan.steps.empty()) {
     try {
       advance_tree(g, visits);
     } catch (...) {
-      warming_ = false;
+      sweep_ = Sweep::Idle;
       throw;
     }
   }
@@ -559,7 +579,7 @@ Plan IndexedSearch::reconstruct(const Graph& g,
       throw Error("invalid_plan");
     const auto& section = g.roads[h.roads[entry]];
     prefetch(&section);
-    prefetch(&section.deltas);
+    prefetch(section.deltas.data());
     prefetch(&g.continuations[arc.exit]);
     result.steps.push_back({entry, arc.exit, arc.left, 0, arc.length, h.roads[entry], arc.travel,
                             arc.time, arc.weight.ms});
