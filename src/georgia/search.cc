@@ -732,7 +732,8 @@ void Tree::update(const Graph& g, const Step& s, Cost weight) {
   if (queue_.size() >= 2 * max_visits)
     throw Error("search_limit");
   label = {weight, s.move, s.exit, epoch_, false};
-  queue_.emplace_back(weight + g.lower_bound(anchor_, g.lanes[s.entry].road), -weight, s.entry);
+  queue_.emplace_back(weight + g.weight_bound(anchor_, g.lanes[s.entry].road, profile_->mode),
+                      -weight, s.entry);
   std::push_heap(queue_.begin(), queue_.end(), std::greater<Key>{});
 }
 
@@ -744,7 +745,8 @@ void Tree::reanchor(const Graph& g, Id origin, const Budget& budget) {
       budget.check();
     const auto& label = labels_[id];
     if (!label.settled && label.weight == -negative)
-      queue_[n++] = {label.weight + g.lower_bound(anchor_, g.lanes[id].road), negative, id};
+      queue_[n++] = {label.weight + g.weight_bound(anchor_, g.lanes[id].road, profile_->mode),
+                     negative, id};
   }
   queue_.resize(n);
   std::make_heap(queue_.begin(), queue_.end(), std::greater<Key>{});
@@ -815,7 +817,7 @@ Plan Tree::reverse(const Graph& g, const Query& q, const Budget& budget, Stats& 
       if ((label.epoch == epoch_ && label.settled) ||
           cost_of(g, s) + optimistic(g, road, 0, goal_) >= best)
         continue;
-      offset = std::min(offset, cost_of(g, s) - g.lower_bound(anchor_, road));
+      offset = std::min(offset, cost_of(g, s) - g.weight_bound(anchor_, road, q.policy.mode));
     }
     return offset;
   };

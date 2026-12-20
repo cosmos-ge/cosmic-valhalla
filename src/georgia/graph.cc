@@ -56,6 +56,9 @@ Calendar calendar(const Json& parent, Graph& g) {
     calendar.push_back(w);
     g.timed_modes |= w.modes;
   }
+  // Within each local day, overlapping prohibitions can be merged in one pass.
+  std::sort(calendar.begin(), calendar.end(),
+            [](const Window& a, const Window& b) { return a.start < b.start; });
   return calendar;
 }
 

@@ -71,6 +71,31 @@ class Windows(unittest.TestCase):
             q = request(self.data, "auto", at("in", 0, 1), at("side", 1))
             self.assertEqual(router(q).get("steps"), router(dict(q, departure=MONDAY + 60))["steps"])
 
+    def test_turn_closure_spans_the_entire_possible_crossing_window(self):
+        def denied(start, end):
+            return dict(modes=["auto"], days=[1], from_minute=start, to_minute=end)
+
+        for bans in (
+            [denied(480, 600)],
+            [denied(481, 600), denied(480, 481)],
+            [denied(481, 600), denied(480, 482)],
+        ):
+            first = road(
+                "in",
+                [A, B],
+                [
+                    lane(MOTOR, turn("side", closed=bans), turn("back", "uturn", delay_s=60)),
+                    lane(MOTOR, turn("side")),
+                ],
+            )
+            returning = road("back", [B, A], [lane(MOTOR, turn("in", "uturn", 2))])
+            for router in self.routers([first, returning, road("side", [B, C], [lane(MOTOR)])]):
+                for start in (MONDAY - 1, MONDAY):
+                    q = request(self.data, "auto", at("in", 0, 1), at("side", 1), departure=start)
+                    control = router(dict(q, blocked=[dict(road="in", lane=1, to="side", to_lane=1)]))
+                    self.assertEqual([s["road"] for s in control["steps"]], ["in", "back", "in", "side"])
+                    self.assertEqual(router(q), control)
+
     def test_lane_uncertainty_cannot_justify_a_waiting_loop(self):
         first = road(
             "in",

@@ -231,9 +231,11 @@ struct Graph {
   std::vector<Id> continuations;
   std::vector<Movement> moves;
   std::vector<Distances> bounds;
+  std::vector<std::array<int32_t, 4>> walking_bounds, cycling_bounds;
   void prepare_bounds();
   void prepare_corridors();
   int64_t lower_bound(Id from, Id to) const;
+  int64_t weight_bound(Id from, Id to, Mode mode) const;
   std::unordered_map<std::string, Id> ids;
   std::unordered_map<int64_t, std::vector<Segment>> cells;
   uint16_t timed_modes = 0;

@@ -10,10 +10,11 @@ from common import ALL, Engine, at, lane, request, road, survey, turn
 from oracle import oracle, prepared, verify_plan
 
 
-def district(n, rng):
-    def point(x, y):
-        return [round(44.64 + x * 0.00125, 6), round(41.7 + y * 0.0011, 6)]
+def point(x, y):
+    return [round(44.64 + x * 0.00125, 6), round(41.7 + y * 0.0011, 6)]
 
+
+def district(n, rng):
     edges = []
     outgoing = {}
     for x in range(n):
@@ -68,6 +69,33 @@ def tie_breaks(exe, doc, path):
             assert fast.stats["reused"]
             # A nearby but distinct goal forces a fresh point-to-point search.
             fast(dict(q, locations=[q["locations"][0], dict(target, along=0.7)]))
+
+
+def active_modes(exe, path):
+    doc = district(18, random.Random(26543))
+    for r in doc["roads"]:
+        for channel in r["lanes"]:
+            for movement in channel["to"]:
+                movement["delay_s"] = 0
+
+    def east(x, y):
+        return next(r["id"] for r in doc["roads"] if r["shape"] == [point(x, y), point(x + 1, y)])
+
+    path.write_text(json.dumps(doc))
+    data = prepared(doc)
+    for mode in ("pedestrian", "hiking", "bicycle"):
+        q = request(doc, mode, at(east(2, 3), 0.25, 2), at(east(15, 7), 0.8))
+        expected = oracle(data, q)
+        assert expected is not None
+        with Engine(exe, path, "--stats") as live:
+            reply = live(q)
+            assert reply["weight_ms"] == expected
+            verify_plan(data, q, reply)
+            assert live.stats["settled"] < len(data) // 2, (mode, live.stats)
+            limit = q["departure"] + (reply["time_ms"] + 999) // 1000
+            assert live(dict(q, arrive_by=limit))["weight_ms"] == expected
+            if mode == "bicycle":
+                assert reply["weight_ms"] > reply["time_ms"]
 
 
 def check(exe, n, samples, seed):
@@ -157,6 +185,7 @@ def check(exe, n, samples, seed):
             )
             assert not fast.stats["reused"]
         tie_breaks(exe, doc, path)
+        active_modes(exe, path)
     assert routed > 0
     assert core >= len(ALL), (core, seed)
     print(

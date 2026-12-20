@@ -1,4 +1,5 @@
 #include "hierarchy.h"
+#include "policy.h"
 
 #include <algorithm>
 #include <queue>
@@ -6,12 +7,13 @@
 namespace valhalla::georgia::detail {
 
 namespace {
-template <class PointAt, class Neighbours>
-void build_landmarks(std::vector<Distances>& bounds,
+template <size_t Columns, class PointAt, class Neighbours>
+void build_landmarks(std::vector<std::array<int32_t, Columns>>& bounds,
                      size_t size,
                      const PointAt& point_at,
                      const Neighbours& neighbours,
                      const Budget* budget) {
+  static_assert(Columns % 2 == 0 && Columns <= 2 * landmarks);
   if (size < 32)
     return;
   bounds.resize(size);
@@ -26,6 +28,8 @@ void build_landmarks(std::vector<Distances>& bounds,
   using Key = std::pair<int32_t, Id>;
   std::vector<Id> selected;
   for (const auto& [dx, dy] : directions) {
+    if (selected.size() == Columns / 2)
+      break;
     Id pivot = none;
     int64_t extreme = std::numeric_limits<int64_t>::min();
     for (Id id = 0; id < size; ++id) {
@@ -77,28 +81,52 @@ void build_landmarks(std::vector<Distances>& bounds,
   }
 }
 
+template <size_t Columns>
+int64_t estimate(const std::vector<std::array<int32_t, Columns>>& rows, Id from, Id to) {
+  if (rows.empty())
+    return 0;
+  int32_t result = 0;
+  for (size_t i = 0; i < Columns; ++i)
+    result = std::max(result, rows[to][i] - rows[from][i]);
+  return result;
+}
+
 } // namespace
 
 void Graph::prepare_bounds() {
-  // Dropping lane and mode restrictions makes this table optimistic for every profile.
-  auto point = [&](Id r) -> std::optional<Point> {
-    const auto& lane = lanes[roads[r].first];
-    if (lane.incoming.empty() || lane.outgoing.empty())
-      return {};
-    return roads[r].shape.front();
-  };
-  auto neighbours = [&](Id r, bool reverse, const auto& relax) {
-    for (auto i = roads[r].first; i < roads[r].limit; ++i) {
-      for (auto m : (reverse ? lanes[i].incoming : lanes[i].outgoing)) {
-        const auto& movement = moves[m];
-        const auto& from = roads[lanes[movement.from].road];
-        Id next = lanes[reverse ? movement.from : movement.to].road;
-        auto travel = (int64_t(from.length()) * 36 + 10 * from.speed - 1) / (10 * from.speed);
-        relax(next, travel + 1000 * movement.delay_s);
+  auto prepare = [&](auto& rows, uint16_t access, Mode mode) {
+    if (access &&
+        std::none_of(roads.begin(), roads.end(), [&](const Road& r) { return r.access & access; }))
+      return;
+    std::vector<int64_t> weights;
+    weights.reserve(roads.size());
+    for (const auto& r : roads)
+      weights.push_back(access ? minimum_weight(r, mode)
+                               : (int64_t(r.length()) * 36 + 10 * r.speed - 1) / (10 * r.speed));
+    auto point = [&](Id r) -> std::optional<Point> {
+      const auto& lane = lanes[roads[r].first];
+      if ((access && !(roads[r].access & access)) || lane.incoming.empty() || lane.outgoing.empty())
+        return {};
+      return roads[r].shape.front();
+    };
+    auto neighbours = [&](Id r, bool reverse, const auto& relax) {
+      for (auto i = roads[r].first; i < roads[r].limit; ++i) {
+        for (auto m : (reverse ? lanes[i].incoming : lanes[i].outgoing)) {
+          const auto& movement = moves[m];
+          if (access && !(movement.access & access))
+            continue;
+          Id next = lanes[reverse ? movement.from : movement.to].road;
+          relax(next, weights[lanes[movement.from].road] + 1000 * movement.delay_s);
+        }
       }
-    }
+    };
+    build_landmarks(rows, roads.size(), point, neighbours, nullptr);
   };
-  build_landmarks(bounds, roads.size(), point, neighbours, nullptr);
+  // The unrestricted time table is also the lower bound for meeting deadlines.
+  prepare(bounds, 0, Mode::Auto);
+  // A hiker pays at least the pedestrian cost along every common traversal.
+  prepare(walking_bounds, bit(Mode::Pedestrian) | bit(Mode::Hiking), Mode::Pedestrian);
+  prepare(cycling_bounds, bit(Mode::Bicycle), Mode::Bicycle);
 }
 
 void Hierarchy::prepare_bounds(const Graph& graph,
@@ -119,11 +147,17 @@ void Hierarchy::prepare_bounds(const Graph& graph,
 }
 
 int64_t Graph::lower_bound(Id from, Id to) const {
-  if (bounds.empty())
-    return 0;
-  int32_t result = 0;
-  for (size_t i = 0; i < 2 * landmarks; ++i)
-    result = std::max(result, bounds[to][i] - bounds[from][i]);
-  return result;
+  return estimate(bounds, from, to);
+}
+
+// A whole-section weight includes crossing and surface preferences. It is only
+// admissible between full entry labels, never as the time left to meet a deadline.
+int64_t Graph::weight_bound(Id from, Id to, Mode mode) const {
+  auto time = lower_bound(from, to);
+  if (mode == Mode::Pedestrian || mode == Mode::Hiking)
+    return std::max(time, estimate(walking_bounds, from, to));
+  if (mode == Mode::Bicycle)
+    return std::max(time, estimate(cycling_bounds, from, to));
+  return time;
 }
 } // namespace valhalla::georgia::detail

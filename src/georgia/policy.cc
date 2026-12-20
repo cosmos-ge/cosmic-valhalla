@@ -16,67 +16,71 @@ bool blocked(const std::vector<Id>& ids, Id id) {
   return !ids.empty() && std::binary_search(ids.begin(), ids.end(), id);
 }
 
-bool closed(const Calendar& calendar,
-            Mode mode,
-            int64_t from,
-            int64_t until,
-            bool throughout = false) {
+// Inspect at most one local week. Include the previous day for overnight rules.
+bool weekly_closed(const Calendar& calendar,
+                   Mode mode,
+                   int64_t from,
+                   int64_t until,
+                   bool throughout) {
+  using namespace std::chrono;
+  until = std::min(until, from + 7 * day_ms);
+  int64_t covered = from;
+  for (int64_t d = from / day_ms - 1; d * day_ms < until; ++d) {
+    const auto today = bit(weekday(sys_days{days{d}}).iso_encoding() - 1);
+    for (const auto& rule : calendar) {
+      if (!(rule.modes & bit(mode)) || !(rule.days & today))
+        continue;
+      const auto start = d * day_ms + rule.start * 60000;
+      const auto finish = d * day_ms + rule.end * 60000 + (rule.start > rule.end ? day_ms : 0);
+      if (!throughout) {
+        if (start < until && finish > from)
+          return true;
+      } else {
+        // Sorted starts make a gap conclusive, including between adjacent bans.
+        if (start > covered)
+          return false;
+        covered = std::max(covered, finish);
+        if (covered >= until)
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
+bool closed(const Calendar& calendar, Mode mode, int64_t from, int64_t until, bool throughout) {
   if (calendar.empty())
     return false;
   using namespace std::chrono;
   constexpr int64_t tbilisi = 4 * 3600000;
   from += tbilisi;
   until = std::max(from + 1, until + tbilisi);
-  for (auto& rule : calendar) {
-    if (!(rule.modes & bit(mode)))
-      continue;
-    int64_t first = from / day_ms;
-    if (rule.months) {
-      if (rule.months == 0xfff)
+  uint16_t blocked_months = 0;
+  for (const auto& rule : calendar)
+    if (rule.modes & bit(mode))
+      blocked_months |= rule.months;
+  if (!blocked_months)
+    return weekly_closed(calendar, mode, from, until, throughout);
+  if (blocked_months == 0xfff)
+    return true;
+  while (from < until) {
+    auto date = year_month_day{sys_days{days{from / day_ms}}};
+    auto next = sys_days{(date.year() / date.month() + months{1}) / day{1}};
+    auto end = std::min(until, next.time_since_epoch().count() * day_ms);
+    if (blocked_months & bit(unsigned(date.month()) - 1)) {
+      if (!throughout)
         return true;
-      if (until - from > 366 * day_ms) {
-        if (!throughout)
-          return true;
-        continue;
-      }
-      auto month_at = [](int64_t d) {
-        auto date = year_month_day{sys_days{days{d}}};
-        return date.year() / date.month();
-      };
-      const auto end = month_at((until - 1) / day_ms);
-      for (auto month = month_at(first); month <= end; month += months{1}) {
-        bool denied = rule.months & bit(unsigned(month.month()) - 1);
-        if (throughout && !denied)
-          break;
-        if (denied && (!throughout || month == end))
-          return true;
-      }
-      continue;
-    }
-    if (throughout && rule.start == 0 && rule.end == 1440) {
-      if (rule.days == 0x7f)
+    } else {
+      const bool denied = weekly_closed(calendar, mode, from, end, throughout);
+      if (denied != throughout)
+        return denied;
+      // A full closed week repeats even beyond the current month.
+      if (throughout && end - from >= 7 * day_ms)
         return true;
-      int64_t d = first;
-      while (d * day_ms < until && (rule.days & bit(weekday(sys_days{days{d}}).iso_encoding() - 1)))
-        ++d;
-      if (d * day_ms >= until)
-        return true;
-      continue;
     }
-    if (rule.end < rule.start)
-      --first;
-    if (throughout && until - from > day_ms)
-      continue;
-    for (int64_t d = first; d * day_ms < until; ++d) {
-      if (rule.days & bit(weekday(sys_days{days{d}}).iso_encoding() - 1)) {
-        int64_t start = d * day_ms + rule.start * 60000;
-        int64_t finish = d * day_ms + rule.end * 60000 + (rule.start > rule.end ? day_ms : 0);
-        if (throughout ? (start <= from && finish >= until) : (start < until && finish > from))
-          return true;
-      }
-    }
+    from = end;
   }
-  return false;
+  return throughout;
 }
 
 int64_t travel_ms(const Road& road, const Policy& p, uint16_t limit, uint32_t length) {
@@ -136,6 +140,13 @@ uint32_t change_distance(const Policy& p, const Road& r) {
   return std::max(12000u, (r.speed * seconds * 10000 + 35) / 36);
 }
 } // namespace
+
+int64_t minimum_weight(const Road& road, Mode mode) {
+  Policy policy{};
+  policy.mode = mode;
+  const auto travel = travel_ms(road, policy, road.speed, road.length());
+  return travel + preference(road, mode, travel);
+}
 
 bool eligible(const Lane& lane, const Policy& p) {
   if (!(lane.access & bit(p.mode)))
@@ -261,8 +272,10 @@ bool open_at(const Graph& g, const Policy& p, const Step& s, int64_t arrival, in
     if (closed(g.lanes[i].closed, p.mode, arrival, end, horizon != 0))
       return false;
   }
-  return s.move == none || !closed(g.moves[s.move].closed, p.mode,
-                                   horizon ? arrival : arrival + s.travel, end, horizon != 0);
+  // A turn cannot begin before the approach is traversed. For a one-instant
+  // snapshot, keep the sample inside the requested half-open window.
+  const auto turn = horizon ? std::min(arrival + s.travel, end - 1) : arrival + s.travel;
+  return s.move == none || !closed(g.moves[s.move].closed, p.mode, turn, end, horizon != 0);
 }
 
 // Bound elapsed time by lane visits, allowing a partial start on each leg.

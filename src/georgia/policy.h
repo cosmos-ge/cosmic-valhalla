@@ -13,6 +13,7 @@ constexpr int64_t change_penalty(Mode mode) {
   return mode == Mode::Bus || mode == Mode::Truck ? 3000 : 1500;
 }
 
+int64_t minimum_weight(const Road& road, Mode mode);
 bool eligible(const Lane& lane, const Policy& p);
 bool allowed(const Graph& g, const Policy& p, Id lane);
 bool permitted_turn(const Movement& move, const Policy& p, Id id);
