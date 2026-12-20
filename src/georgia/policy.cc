@@ -279,6 +279,10 @@ std::optional<Step> evaluate(const Graph& g,
   return step;
 }
 
+bool open_at_departure(const Road& road, const Policy& policy, int64_t seconds) {
+  return !closed(road.closed, policy.mode, seconds * 1000, seconds * 1000 + 1, false);
+}
+
 bool open_at(const Graph& g,
              const Policy& p,
              const Step& s,
@@ -299,6 +303,54 @@ bool open_at(const Graph& g,
   const auto turn = horizon ? std::min(arrival + s.travel, end - 1) : arrival + s.travel;
   const auto turn_end = end + (!horizon && s.time && s.time == s.travel);
   return s.move == none || !closed(g.moves[s.move].closed, p.mode, turn, turn_end, horizon != 0);
+}
+
+// At least one traveller occupies the section until its earliest possible reserved finish.
+int64_t required_entry(const Graph& g,
+                       const Query& q,
+                       const Step& s,
+                       int64_t earliest_finish,
+                       int64_t reserve) {
+  int64_t required = 0;
+  const auto limit = (g.valid_until - q.departure) * 1000;
+  auto constrain = [&](const Calendar& calendar, int64_t offset, int64_t end) {
+    if (calendar.empty())
+      return;
+    auto from = q.departure * 1000;
+    auto after = required + offset;
+    // A ban covering the earliest exit forces entry past the entire continuous ban.
+    auto overlaps = [&](int64_t t) {
+      if (t < end)
+        return closed(calendar, q.policy.mode, from + t, from + end, false);
+      return closed(calendar, q.policy.mode, from + end - 1, from + t + 1, true);
+    };
+    if (after >= end || !overlaps(after))
+      return;
+    auto high = std::max(limit, end);
+    while (high - after > 1) {
+      auto mid = after + (high - after) / 2;
+      if (overlaps(mid))
+        after = mid;
+      else
+        high = mid;
+    }
+    required = std::max(required, high - offset);
+  };
+  // A road reopening may push the entire traversal into a lane or turn ban.
+  // A bounded number of passes is sufficient for a lower bound. The route
+  // itself is always checked against all three calendars at its actual time.
+  for (int i = 0; i < 4; ++i) {
+    const auto end = earliest_finish + !s.time;
+    constrain(g.roads[s.road].closed, 0, end);
+    for (Id id = std::min(s.entry, s.exit); id <= std::max(s.entry, s.exit); ++id)
+      constrain(g.lanes[id].closed, 0, end);
+    if (s.move != none)
+      constrain(g.moves[s.move].closed, s.travel, end + (s.time && s.time == s.travel));
+    if (!required || required + s.time + reserve <= earliest_finish || required >= limit)
+      break;
+    earliest_finish = required + s.time + reserve;
+  }
+  return required;
 }
 
 // Bound elapsed time by lane visits, allowing a partial start on each leg.

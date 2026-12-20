@@ -1,3 +1,4 @@
+#include "components.h"
 #include "hierarchy.h"
 #include "policy.h"
 
@@ -10,62 +11,17 @@ namespace {
 // A landmark on a disconnected road gives the same saturated bound across the city.
 template <class Neighbours, class Tick>
 std::vector<uint8_t> majority_component(size_t size, const Neighbours& neighbours, const Tick& tick) {
-  std::vector<uint8_t> seen(size);
-  std::vector<Id> order;
-  order.reserve(size);
-  std::vector<std::pair<Id, bool>> stack;
-  for (Id root = 0; root < size; ++root) {
-    if (seen[root])
-      continue;
-    stack.emplace_back(root, false);
-    while (!stack.empty()) {
-      tick();
-      auto [v, finish] = stack.back();
-      stack.pop_back();
-      if (finish) {
-        order.push_back(v);
-        continue;
-      }
-      if (seen[v])
-        continue;
-      seen[v] = 1;
-      stack.emplace_back(v, true);
-      neighbours(v, false, [&](Id next, int64_t) {
-        tick();
-        if (!seen[next])
-          stack.emplace_back(next, false);
-      });
-    }
-  }
-
-  std::vector<Id> group;
-  while (order.size() > size / 2) {
-    tick();
-    auto root = order.back();
-    order.pop_back();
-    if (!seen[root])
-      continue;
-    group.clear();
-    group.push_back(root);
-    seen[root] = 0;
-    for (size_t i = 0; i < group.size(); ++i) {
-      tick();
-      neighbours(group[i], true, [&](Id next, int64_t) {
-        tick();
-        if (seen[next]) {
-          seen[next] = 0;
-          group.push_back(next);
-        }
-      });
-    }
-    if (group.size() > size / 2) {
-      std::fill(seen.begin(), seen.end(), 0);
-      for (auto id : group)
-        seen[id] = 1;
-      return seen;
-    }
-  }
-  return {};
+  std::vector<uint8_t> members;
+  components(
+      size, neighbours, tick,
+      [&](const auto& group) {
+        members.resize(size);
+        for (auto id : group)
+          members[id] = 1;
+        return false;
+      },
+      size / 2);
+  return members;
 }
 
 template <size_t Columns, class PointAt, class Neighbours>

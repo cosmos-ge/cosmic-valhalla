@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cycles import grid, plans
+from timed import MONTH
 from common import MONDAY, MOTOR, Engine, at, lane, request, road, survey, turn
 
 A, B, C, D, E = [[round(44.78 + i / 1000, 6), 41.75] for i in range(5)]
@@ -23,6 +25,46 @@ class Windows(unittest.TestCase):
         for flags in ((), ("--prepare",)):
             with Engine(EXE, file, *flags, "--stats") as router:
                 yield router
+
+    def test_no_uturn_to_pass_up_an_open_street_to_the_same_lane(self):
+        # The given street reaches the same lane sooner. Blocking it makes the return necessary.
+        for seed, mode, offset, start, end, street, weight in [
+            (2938, "auto", -180, at("r10", 0), at("r19", 1), "r3", 569178),
+            (7241, "auto", 50, at("r2", 1), at("r3", 0.5), "r13", 360061),
+            (8202, "pedestrian", 0, at("r4", 0.5), at("r10", 0.25), "r16", 850927),
+            (9719, "auto", 59, at("r12", 0), at("r17", 0.25), "r8", 320526),
+        ]:
+            data = grid(random.Random(seed))
+            q = request(data, mode, start, end, departure=MONTH + offset, reroute=seed == 9719)
+            with self.subTest(seed=seed):
+                self.assertEqual(plans(data, q), [])
+                for route in self.routers(data["roads"]):
+                    self.assertEqual(route(q), {"error": "no_route"})
+                    if seed == 7241:
+                        self.assertEqual(route(dict(q, departure=MONTH)), {"error": "no_route"})
+                    control = route(dict(q, blocked=[dict(road=street)]))
+                    self.assertEqual(control["weight_ms"], weight)
+                    self.assertTrue(any(s["turn"] == "uturn" for s in control["steps"]))
+
+    def test_a_slow_approach_must_fit_the_continuous_street_window(self):
+        for route in self.routers(grid(random.Random(11046))["roads"]):
+            q = request(
+                self.data, "bicycle", at("r9", 0.5), at("r17", 1), departure=MONTH + 14, reroute=True
+            )
+            self.assertEqual(route(q), {"error": "no_route"})
+            result = route(dict(q, departure=MONTH + 34))
+            self.assertEqual(result["weight_ms"], 488157)
+            self.assertEqual(
+                [s["road"] for s in result["steps"]], "r9 r16 r19 r13 r6 r2 r10 r12 r20 r17".split()
+            )
+
+    def test_a_closed_unused_street_cannot_rule_out_a_parallel_block(self):
+        for route in self.routers(grid(random.Random(5953))["roads"]):
+            q = request(self.data, "auto", at("r5", 0), at("r15", 1), departure=MONDAY)
+            result = route(q)
+            self.assertEqual(result["weight_ms"], 338196)
+            self.assertEqual([s["road"] for s in result["steps"]][1:4], ["r12", "r19", "r18"])
+            self.assertEqual(result, route(dict(q, blocked=[dict(road="r0")])))
 
     def test_target_lane_matters_even_if_both_turns_temporarily_close(self):
         for gate in ("turn", "road"):
@@ -214,6 +256,38 @@ class Windows(unittest.TestCase):
                     q = request(self.data, "auto", at("in", 0, 1), at("side", 1), **options)
                     self.assertEqual(router(q), {"error": "no_route"})
 
+    def test_entering_the_same_junction_from_another_street_cannot_wait_out_a_ban(self):
+        north = [B[0], B[1] + 0.001]
+        south, corner = [B[0], B[1] - 0.001], [C[0], C[1] - 0.001]
+        out = road("out", [B, north], [lane(MOTOR)], closed=ban)
+        around = [
+            road("a", [B, C], [lane(MOTOR, turn("b", "right", delay_s=60))]),
+            road("b", [C, corner], [lane(MOTOR, turn("c", "right"))]),
+            road("c", [corner, south], [lane(MOTOR, turn("d", "right"))]),
+            road("d", [south, B], [lane(MOTOR, turn("out"))]),
+        ]
+        reverse = [
+            road("a", [B, C], [lane(MOTOR, turn("back", "uturn", delay_s=60))]),
+            road("back", [C, B], [lane(MOTOR, turn("out", "right"))]),
+        ]
+        first = road("in", [A, B], [lane(MOTOR, turn("a"), turn("out", "left"))])
+        for detour in (around, reverse):
+            for router in self.routers([first, *detour, out]):
+                start, end = at("in", 0, 1), at("out", 1)
+                q = request(self.data, "auto", start, end, reroute=True)
+                self.assertEqual(router(q), {"error": "no_route"})
+                block = [dict(road="in", lane=1, to="out", to_lane=1)]
+                route = router(dict(q, blocked=block))
+                required = ["in", *(r["id"] for r in detour), "out"]
+                self.assertEqual([s["road"] for s in route["steps"]], required)
+                via = router(request(self.data, "auto", start, at("a", 0.5), end))
+                self.assertEqual([s["road"] for s in via["steps"]], ["in", "a", *required[1:]])
+
+            restricted = road("in", [A, B], [lane(MOTOR, turn("a"), turn("out", "left", closed=ban))])
+            for router in self.routers([restricted, *detour, out]):
+                q = request(self.data, "auto", at("in", 0, 1), at("out", 1), reroute=True)
+                self.assertEqual([s["road"] for s in router(q)["steps"]], required)
+
     def test_appointment_on_a_cycle_resets_visited_lanes_at_the_waypoint(self):
         # Nodes form a three-by-three grid. Each allowed movement has its own signal delay.
         links = {
@@ -254,6 +328,9 @@ class Windows(unittest.TestCase):
                 reroute=True,
                 departure=MONDAY + 240,
             )
+            # Both visits to the junction could take the required exit immediately.
+            self.assertEqual(router(q), {"error": "no_route"})
+            q["blocked"] = [dict(road="14", lane=1, to=target, to_lane=1) for target in ("17", "18")]
             r = router(q)
             self.assertEqual(r.get("time_ms"), 963714)
             via = [1, 2, 11, 6, 14, 16, 19, 13, 9]

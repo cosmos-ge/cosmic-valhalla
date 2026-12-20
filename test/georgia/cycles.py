@@ -4,7 +4,7 @@ import argparse
 import json
 import random
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from common import ALL, MONDAY, Engine, at, lane, request, road, survey, turn
@@ -64,17 +64,16 @@ def plans(data, q):
     start = q["departure"] * 1000
     arrivals = {0: 0}
     for origin, dest in zip(locs, locs[1:]):
-        paths = []
+        candidates = {}
         visited = {}
+        # A different street back to the same junction cannot justify passing an
+        # already available exit. Save the costs of the turns that we passed up.
+        direct = defaultdict(list)
 
-        def explore(key, offset, elapsed, weight, checks):
+        def continuations(key, offset, elapsed, weight, done):
             road = roads[key]
             ch = road["lanes"][0]
-            done = key == dest[0] and offset <= dest[1]
             end = dest[1] if done else lengths[key]
-            # The only permissible revisit finishes strictly behind the starting position.
-            if key in visited and visited[key] <= end:
-                return
             speed = min(road["speed_kph"], CAP.get(mode, 36))
             travel = (36 * (end - offset) + 10 * speed - 1) // (10 * speed)
             expense = travel
@@ -84,26 +83,66 @@ def plans(data, q):
             for move in [None] if done else ch["to"]:
                 wait = move["delay_s"] * 1000 if move else 0
                 finish = at_turn + wait
-                tests = checks + [(obj, elapsed, finish) for obj in (road, ch) if obj.get("closed")]
-                if done:
-                    paths.append((finish, weight + expense, tests))
-                    return
-                if move.get("closed"):
-                    tests.append((move, at_turn, finish))
-                visited[key] = offset
-                penalty = 30000 if move["turn"] == "uturn" else 0
-                explore(move["road"], 0, finish, weight + expense + wait + penalty, tests)
-                del visited[key]
-
-        explore(*origin, 0, 0, [])
-        candidates = {}
-        for duration, cost, checks in paths:
-            for when, weight in arrivals.items():
-                stamp = start + when
-                if any(denied(obj, mode, stamp + a, stamp + b) for obj, a, b in checks):
+                if any(denied(obj, mode, start + elapsed, start + finish) for obj in (road, ch)):
                     continue
-                end = when + duration
-                candidates[end] = min(candidates.get(end, weight + cost), weight + cost)
+                if done:
+                    cost = weight + expense
+                    yield None, finish, cost
+                    return
+                if denied(move, mode, start + at_turn, start + finish):
+                    continue
+                cost = weight + expense + wait + (30000 if move["turn"] == "uturn" else 0)
+                yield move, finish, cost
+
+        def shortcut(branch, target, finish, cost):
+            if not branch:
+                return False
+            before, options = branch
+            for move, entered, paid in options:
+                via = move["road"]
+                if via == before:
+                    continue
+                for link, arrival, price in continuations(via, 0, entered, paid, False):
+                    if link["road"] == target and arrival < finish and price <= cost:
+                        section = roads[target]
+                        if not any(
+                            denied(obj, mode, start + arrival, start + finish + 1)
+                            for obj in (section, section["lanes"][0])
+                        ):
+                            return True
+            return False
+
+        def explore(key, offset, elapsed, weight, previous=None, branch=None):
+            done = key == dest[0] and offset <= dest[1]
+            end = dest[1] if done else lengths[key]
+            # The only permissible revisit finishes strictly behind the starting position.
+            if key in visited and visited[key] <= end:
+                return
+            options = list(continuations(key, offset, elapsed, weight, done))
+            exits = []
+            for move, finish, cost in options:
+                if done:
+                    candidates[finish] = min(candidates.get(finish, cost), cost)
+                    return
+                target = move["road"]
+                if any(t <= finish and w <= cost for t, w in direct[target]):
+                    continue
+                if not shortcut(branch, target, finish, cost):
+                    exits.append((target, finish, cost, move["turn"] == "uturn"))
+
+            if not exits:
+                return
+            visited[key] = offset
+            for target, finish, cost, _ in exits:
+                direct[target].append((finish, cost))
+            for target, finish, cost, uturn in exits:
+                explore(target, 0, finish, cost, (key, options), previous if uturn else branch)
+            for target, _, _, _ in exits:
+                direct[target].pop()
+            del visited[key]
+
+        for when, weight in arrivals.items():
+            explore(*origin, when, weight)
         arrivals = candidates
         if not arrivals:
             break

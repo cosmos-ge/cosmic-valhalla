@@ -16,7 +16,7 @@ function(georgia_cli_digest)
   endif()
 endfunction()
 
-set(georgia_sources graph.cc geometry.cc landmarks.cc query.cc traffic.cc policy.cc search.cc hierarchy.cc router.cc guidance.cc offline.cc)
+set(georgia_sources approach.cc graph.cc geometry.cc landmarks.cc query.cc traffic.cc policy.cc search.cc hierarchy.cc router.cc guidance.cc offline.cc)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   if(MSVC)
     add_compile_options(/utf-8)
