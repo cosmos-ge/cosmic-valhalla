@@ -61,6 +61,7 @@ set(sources
   sqlite3.cc
   timeparsing.cc
   transitbuilder.cc
+  tileset_build_id.cc
   util.cc
   validatetransit.cc
   way_edges_processor.cc

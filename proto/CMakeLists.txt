@@ -15,7 +15,24 @@ set(protobuf_descriptors
  descriptors/isochrone.proto
  descriptors/expansion.proto)
 
-protobuf_generate_cpp(protobuf_srcs protobuf_hdrs ${protobuf_descriptors})
+if(CMAKE_CROSSCOMPILING AND VALHALLA_HOST_PROTOC)
+  # The target package can export a Windows protoc that the build host cannot run.
+  if(NOT IS_ABSOLUTE "${VALHALLA_HOST_PROTOC}" OR NOT EXISTS "${VALHALLA_HOST_PROTOC}")
+    message(FATAL_ERROR "VALHALLA_HOST_PROTOC must be an absolute path to the host protoc")
+  endif()
+  foreach(descriptor IN LISTS protobuf_descriptors)
+    get_filename_component(stem "${descriptor}" NAME_WE)
+    list(APPEND protobuf_srcs "${CMAKE_CURRENT_BINARY_DIR}/${stem}.pb.cc")
+    list(APPEND protobuf_hdrs "${CMAKE_CURRENT_BINARY_DIR}/${stem}.pb.h")
+  endforeach()
+  add_custom_command(OUTPUT ${protobuf_srcs} ${protobuf_hdrs}
+    COMMAND "${VALHALLA_HOST_PROTOC}" "--cpp_out=${CMAKE_CURRENT_BINARY_DIR}" -I descriptors ${protobuf_descriptors}
+    DEPENDS "${VALHALLA_HOST_PROTOC}" ${protobuf_descriptors}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM)
+else()
+  protobuf_generate_cpp(protobuf_srcs protobuf_hdrs ${protobuf_descriptors})
+endif()
 
 valhalla_module(NAME proto
   SOURCES
