@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from benchmark import build, hashes, sha
+from bindings import check_bindings, check_specialty, matching
 from common import HERE
 from package_replay import check
 from regional import compare
@@ -81,8 +82,10 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         check_reused_ids(root)
+        matching()
         config = root / "config.json"
         config.write_bytes(subprocess.check_output([HERE.parents[1] / "scripts/valhalla_build_config"]))
+        check_specialty(tools, config, root)
         for topology, size in [("mixed", 41), ("shared", 17)]:
             runs = []
             for i in range(2):
@@ -95,12 +98,23 @@ def main():
                 )
             assert runs[0] == runs[1], "non-reproducible build"
             (work / "inputs.json").write_text(json.dumps(runs[1]))
+            rebound = check_bindings(tools, work)
             receipt = check(tools / "valhalla_georgia", args.offline.resolve(), work, 32)
             binaries = {
                 tool: sha(tools / tool)
-                for tool in ("valhalla_build_tiles", "valhalla_ways_to_edges", "valhalla_build_extract")
+                for tool in (
+                    "valhalla_build_tiles",
+                    "valhalla_ways_to_edges",
+                    "valhalla_build_extract",
+                    "valhalla_georgia_edges",
+                )
             }
-            print(json.dumps(dict(binaries=binaries, rebuilt=runs[1], replay=receipt), sort_keys=True))
+            print(
+                json.dumps(
+                    dict(binaries=binaries, rebuilt=runs[1], rebound=rebound, replay=receipt),
+                    sort_keys=True,
+                )
+            )
 
 
 if __name__ == "__main__":

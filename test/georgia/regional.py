@@ -8,6 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from georgia_bind import verified_rows
+
+TILES = 376
 SOURCE = "800af74e47c1b973d9b292c950f4fd3b475be6790d1cd3d4cefaf602efcd13f5"
 EPOCH = "1797196859"
 
@@ -61,6 +65,52 @@ def compare(reference, candidate):
     )
 
 
+def shape_index(rows):
+    segments = {}
+    for way, edge, geometry in rows:
+        # Never choose arbitrarily between two directed edges with the same geometry.
+        key = way, geometry
+        segments[key] = None if key in segments else edge
+    return segments
+
+
+def scan(directory, reader, *, keep):
+    stats = {}
+    with subprocess.Popen([reader, "valhalla.json"], cwd=directory, stdout=subprocess.PIPE) as process:
+        rows = verified_rows(process.stdout, stats, TILES)
+        if keep:
+            segments = shape_index(rows)
+        else:
+            segments = None
+            for _ in rows:
+                pass
+        if process.wait():
+            raise ValueError("incomplete directed edge scan")
+    return segments, stats
+
+
+def cross_read(directory, readers):
+    index, stats = scan(directory, readers[0], keep=True)
+    _, check = scan(directory, readers[1], keep=False)
+    if stats != check:
+        raise ValueError("readers disagree on the same tile archive")
+    return index, stats
+
+
+def shape_delta(old, new):
+    shared = old.keys() & new.keys()
+    exact = [key for key in shared if old[key] is not None and new[key] is not None]
+    return dict(
+        distinct_keys=[len(old), len(new)],
+        duplicate_keys=[sum(v is None for v in table.values()) for table in (old, new)],
+        only_in_reference=len(old) - len(shared),
+        only_in_candidate=len(new) - len(shared),
+        ambiguous_shared=len(shared) - len(exact),
+        unique_shared=len(exact),
+        changed_id=sum(old[k] != new[k] for k in exact),
+    )
+
+
 def build(root, tools, pbf, config, native, epoch):
     root.mkdir()
     tiles = root / "tiles"
@@ -92,6 +142,8 @@ def build(root, tools, pbf, config, native, epoch):
     run(tools / "valhalla_ways_to_edges", "-c", path)
     export = tiles / "way_edges.txt"
     paths = sorted(loose.rglob("*.gph"))
+    if len(paths) != TILES:
+        raise ValueError("unexpected tile count for the pinned regional build")
     hashes = "".join(f"{p.relative_to(loose)} {digest(p)}\n" for p in paths)
     return export, dict(
         builder=digest(tools / "valhalla_build_tiles"),
@@ -103,10 +155,34 @@ def build(root, tools, pbf, config, native, epoch):
     )
 
 
+def provenance(args, reader):
+    native = args.backend / "routing/native"
+    pins = json.loads((native / "sources.json").read_bytes())
+    source = next(p for p in pins["archives"] if p["path"] == "valhalla")
+    manifest = json.loads(reader.with_name(reader.name + ".json").read_bytes())
+    if (
+        manifest["reader_sha256"] != digest(reader)
+        or manifest["library_sha256"] != digest(args.reference / "src/libvalhalla.a")
+        or manifest["builder_sha256"] != digest(args.reference / "valhalla_build_tiles")
+        or manifest["source_sha256"]
+        != digest(Path(__file__).resolve().parents[2] / "src/mjolnir/valhalla_georgia_edges.cc")
+        or digest(native / "0001-reproducible-tiles.patch") != pins["patchSha256"]
+        or digest(args.reference.parent / "archives/valhalla.tar.gz") != source["sha256"]
+    ):
+        raise ValueError("pinned reader inputs changed")
+    return dict(
+        **manifest,
+        revision=source["commit"],
+        archive_sha256=source["sha256"],
+        patch_sha256=pins["patchSha256"],
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("reference", "tools", "backend", "pbf"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--reference-edges", type=Path, help="exporter built against the pinned engine")
     args = parser.parse_args()
     args.pbf = args.pbf.resolve()
     args.tools = args.tools.resolve()
@@ -121,6 +197,12 @@ def main():
     settings["mjolnir"].update(concurrency=4, id_table_size=14_000_000_000)
     config = json.dumps(settings, indent=2).encode()
     native = (args.backend / "routing/native/valhalla.json").read_bytes()
+    extra = {}
+    if args.reference_edges:
+        readers = (args.reference_edges.resolve(), args.tools / "valhalla_georgia_edges")
+        extra["cross_read"] = dict(
+            reference=provenance(args, readers[0]), candidate_sha256=digest(readers[1])
+        )
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         common = (args.pbf, config, native)
@@ -130,6 +212,18 @@ def main():
         if first != second or edges(a)[2] != edges(b)[2]:
             raise ValueError("candidate builds differ")
         delta = compare(old, a)
+        if args.reference_edges:
+            repeat, ref2 = build(root / "repeat", args.reference, *common, None)
+            candidate, first["export"] = cross_read(root / "first", readers)
+            for directory, receipt, comparison in (
+                ("reference", ref, delta),
+                ("repeat", ref2, compare(repeat, a)),
+            ):
+                original, receipt["export"] = cross_read(root / directory, readers)
+                comparison["directed_shapes"] = shape_delta(original, candidate)
+                del original
+                if directory == "repeat":
+                    extra["repeat_reference"] = dict(build=receipt, delta=comparison)
     print(
         json.dumps(
             dict(
@@ -139,6 +233,7 @@ def main():
                 reference=ref,
                 candidate=first,
                 delta=delta,
+                **extra,
             ),
             indent=2,
         )
