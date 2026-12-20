@@ -90,6 +90,7 @@ class TileResolver:
         """
         Adds the self.matched_paths to the passed tar file.
         """
+
         def metadata(member):
             if epoch is None:
                 return member

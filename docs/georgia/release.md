@@ -70,6 +70,10 @@ cmp /tmp/georgia.inc src/georgia/georgia.inc
 
 The country boundary limits routing to the mapped country. It cannot certify legal borders, occupation lines, protected areas or whether a mountain path is open today. Add separately reviewed exclusion polygons before publication. Validate every route segment and the link from each fix to its snap against these limits. Adjacent coverage polygons can meet at a shared seam.
 
+## Replacing an existing Valhalla graph
+
+Run the [regional comparison](verification.md#regional-edge-identity) before producing the new survey. Assign a fresh release ID even if every numeric GraphId still exists. Rebuild the way and segment mapping, bind each directed survey section against the new geometry and levels, and regenerate closure and delay snapshots. Reject a stale closure or route position before looking up the number in the new graph. Stage the graph, survey and matching policy as one release. Roll back the whole set together.
+
 ## Before changing the live router
 
 Require surveyed junction and sign reviews by a second mapper, a verified permission policy, a release-specific closure feed and measured coverage by mode and junction. Test in shadow mode on a pinned release. Examine every prohibited movement, missed sign, impossible weave and wrong-level snap. Replay interrupted downloads, obsolete generations, missed turns and long trips with airplane mode enabled on actual target devices. Measure peak memory, cold load, first route, moving-origin tails and instruction timing. Verify the consuming app, the direct router rollback and the backend's generation and occupation checks before enabling traffic. This change makes no production selection.

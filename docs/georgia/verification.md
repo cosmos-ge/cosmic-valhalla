@@ -44,7 +44,7 @@ cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
   -DENABLE_HTTP=OFF -DENABLE_GEOTIFF=OFF -DENABLE_PYTHON_BINDINGS=OFF \
   -DENABLE_DATA_TOOLS=ON -DENABLE_TESTS=ON -DENABLE_CCACHE=OFF
 cmake --build "$B" -j3 --target valhalla_georgia georgia_compare run-georgia \
-  valhalla_build_tiles valhalla_ways_to_edges lua complexrestriction gurka_georgia \
+  valhalla_build_tiles valhalla_build_admins valhalla_ways_to_edges lua complexrestriction gurka_georgia \
   gurka_access gurka_route gurka_turn_lanes gurka_ferry_connections
 (cd "$B" && ./test/lua && ./test/complexrestriction && ./test/gurka/gurka_georgia && \
   ./test/gurka/gurka_access && ./test/gurka/gurka_route && \
@@ -121,3 +121,14 @@ python3 -B test/georgia/package_replay.py "$B/valhalla_georgia" "$D/valhalla_geo
 * The harness counts differences in the two ordinary actors’ replies and shapes, decodes returned geometry, checks both endpoints and the presence of manoeuvres, and requires identical encoded Georgia replies and weights with and without preparation. Distance differences measure disagreement. Establishing navigational errors requires an independently surveyed route. Valhalla and the survey solver use different objectives and instruction formats. The comparison cannot establish identical path quality, real arrival times or performance on a phone.
 * `footprint.py` runs two fresh standalone processes on Linux. It reads the current and high-water resident set sizes from `/proc` after 824 auto responses, including the 12 warmups for each workload. The high-water mark includes package verification and parsing. Each process opens only the offline package. The two response digests must match.
 * `incidents.py` measures all nine profiles on a separate two-lane graph with changing signal delays. For each moving fix it asks a separate worker for the clear path. One quarter of probes close its middle road, another quarter add a delay there, and the rest vary the delay on a sampled road. The worker builds a complete destination tree before measurement. Each mode gets 200 measured probes per run. Within each event type a prepared worker and an ordinary worker alternate order and must give equal parsed replies. Report the three types separately. This comparison isolates the effect of the index within the Georgia engine.
+
+## Regional edge identity
+
+Use the same trusted `BACKEND` and two sets of tools as above. Supply the [pinned PBF](release.md#country-geometry) locally. The test builds the country extract once with the pinned engine and twice with the fork. It checks every candidate tile, the tar archive and the canonical edge export for repeatability. All three builds export their directed edges with the loose tiles removed from the reader's path.
+
+```sh
+python3 -B test/georgia/regional.py --tools "$B" --reference "$base" \
+  --backend "$BACKEND" --pbf "$PBF"
+```
+
+Compare the sorted list of directed edges per way. `changed_directions` counts common ways where the number of edges in either direction differs. `repurposed_ids` counts numeric edge IDs assigned to a different OSM way or direction. Even a matching way and direction can refer to a different segment. These counts diagnose migration risk and cannot authorize ID reuse. The regional extract includes a buffer near the boundary. No surveyed-lane coverage is inferred from it.

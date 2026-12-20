@@ -10,6 +10,7 @@ from pathlib import Path
 from benchmark import build, hashes, sha
 from common import HERE
 from package_replay import check
+from regional import compare
 
 
 def check_archive(tools, work):
@@ -48,6 +49,27 @@ def check_archive(tools, work):
     return sha(work / "tiles.tar")
 
 
+def check_reused_ids(root):
+    original, reordered, replacement = (root / f"{i}.txt" for i in range(3))
+    original.write_text("1,1,4,0,5\n2,1,6\n3,0,7\n")
+    reordered.write_text("3,0,7\n1,0,5,1,4\n2,1,6\n")
+    same = compare(original, reordered)
+    assert same["reference_export_sha256"] == same["candidate_export_sha256"]
+    assert same["changed_ways"] == same["repurposed_ids"] == 0
+    replacement.write_text("1,0,4,1,5\n2,1,8\n4,0,6\n")
+    result = compare(original, replacement)
+    assert result["shared_ids"] == result["repurposed_ids"] == 3
+    assert result["changed_ways"] == 2 and result["changed_directions"] == 0
+    assert result["added_ways"] == result["removed_ways"] == 1
+    replacement.write_text("1,1,4\n2,1,4\n")
+    try:
+        compare(original, replacement)
+    except ValueError as exc:
+        assert "ambiguous" in str(exc)
+    else:
+        raise AssertionError("accepted duplicate edge ID")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("tools", type=Path)
@@ -58,6 +80,7 @@ def main():
     tools = args.tools.resolve()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        check_reused_ids(root)
         config = root / "config.json"
         config.write_bytes(subprocess.check_output([HERE.parents[1] / "scripts/valhalla_build_config"]))
         for topology, size in [("mixed", 41), ("shared", 17)]:
