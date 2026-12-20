@@ -18,9 +18,10 @@ Valhalla is an open source routing engine and accompanying libraries for use wit
 
 ## Georgia lane routing
 
-The [Georgia router](docs/georgia/README.md) uses surveyed lane connections, vehicle permissions,
-closures and signs for offline routes and reroutes. Try the synthetic Vake trip with the standalone
-build. Ordinary route requests continue to use this fork’s Valhalla actor.
+The Georgia router uses surveyed lane connections, vehicle permissions, closures and signs for
+offline routes and reroutes. Try the synthetic Vake trip in the
+[version 1 guide](https://github.com/cosmos-ge/cosmic-valhalla/blob/327ea6599bc6fcafcd528f2a7adb4a005635af35/docs/georgia/README.md).
+Ordinary route requests continue to use this fork’s Valhalla actor.
 
 ## Build Status
 
@@ -45,7 +46,8 @@ Valhalla, and all of the projects under the Valhalla organization, use the [MIT 
 
 OpenStreetMap data in the `./test/data` is licensed under [ODbL](https://opendatacommons.org/licenses/odbl/) and [copyrighted](https://www.openstreetmap.org/copyright) by OSM contributors. Additional information on licenses and other requirements concerning the data sources most frequently used by Valhalla can be found in [the docs](https://valhalla.github.io/valhalla/contributing/data/data-sources/).
 
-The [Georgia boundary](src/georgia/georgia.inc) comes from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+The [Georgia boundary](https://github.com/cosmos-ge/cosmic-valhalla/blob/327ea6599bc6fcafcd528f2a7adb4a005635af35/src/georgia/georgia.inc)
+comes from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 and is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Overview
