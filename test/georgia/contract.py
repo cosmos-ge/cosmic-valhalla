@@ -21,6 +21,16 @@ def check_traffic_schema(root):
             validator.validate(packet)
             assert not validator.is_valid(dict(packet, version=2))
             assert not validator.is_valid(dict(packet, unrecognized=True))
+        current = dict(frame, eyes_sql_sha256=inputs.EYES_SQL_SHA256)
+        validator.validate(current)
+        assert not validator.is_valid(dict(current, eyes_sql_sha256="0" * 64))
+        for source in ("yandex-inbox", "waze-inbox", "waze-partner", "google-tbilisi"):
+            reading = inputs.observation(source=source)
+            validator.validate(dict(current, network_traffic=[reading]))
+            assert not validator.is_valid(dict(frame, network_traffic=[reading]))
+            assert not validator.is_valid(
+                dict(current, network_traffic=[dict(reading, scope="private")])
+            )
         assert not validator.is_valid(dict(frame, network_traffic=[inputs.observation(side="left")]))
         assert not validator.is_valid(dict(snapshot, as_of_ms=inputs.NOW // 1000))
         assert not validator.is_valid(dict(snapshot, source_sha256="wrong"))

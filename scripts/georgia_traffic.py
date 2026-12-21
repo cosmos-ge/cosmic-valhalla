@@ -15,7 +15,29 @@ from pathlib import Path
 from georgia_pack import encode, unique
 
 AGE_MS = 55_800
-SOURCES = ("google", "google-tile", "yandex", "yandex-tile", "waze", "mapbox", "mapbox-tile")
+ARCHIVE_ORDER = {
+    "google": 0,
+    "google-tile": 1,
+    "yandex": 2,
+    "yandex-tile": 3,
+    "waze": 4,
+    "mapbox": 5,
+    "mapbox-tile": 6,
+}
+EYES_SQL_SHA256 = "a6359992705e55cafc6fe9c373c59a65ff87928a3efda6e546ecf37090bd3488"
+EYES_ORDER = {
+    "yandex-inbox": 0,
+    "waze-inbox": 1,
+    "waze-partner": 1,
+    "google": 2,
+    "google-tbilisi": 3,
+    "yandex": 4,
+    "waze": 5,
+    "mapbox": 6,
+    "google-tile": 7,
+    "yandex-tile": 8,
+    "mapbox-tile": 9,
+}
 SIDES = ("whole", "forward", "reverse")
 FREE_KPH = (90, 55, 45, 38, 28, 16)
 MOTOR = {"auto", "taxi", "bus", "truck", "motorcycle", "moped"}
@@ -154,9 +176,8 @@ def fresh(stamp, now):
     return stamp >= 1577836800000 and (now + 999) // 1000 * 1000 - stamp < AGE_MS
 
 
-def select(rows, closed, lookup, now):
-    # Do this before dropping undirected or estimated evidence. A higher-priority whole
-    # reading suppresses a lower-priority pair, as in Trafficer's network_selected view.
+def select(rows, closed, lookup, now, order):
+    # A whole reading can outrank a directional pair even when its speed is unusable.
     eligible = defaultdict(dict)
     for r in rows:
         fields(r, "source section side band captured_ms provider_ms usable_ms ratio kmh")
@@ -164,7 +185,8 @@ def select(rows, closed, lookup, now):
         require(key in lookup, "unbound_section")
         one, directions = lookup[key]
         side = r["side"]
-        require(side in SIDES and r["source"] in SOURCES)
+        source = r["source"]
+        require(side in SIDES and isinstance(source, str) and source in order)
         require(side != "reverse" or not one, "direction_mismatch")
         band = integer(r["band"], 1, 5)
         captured = integer(r["captured_ms"], 1, now)
@@ -181,7 +203,7 @@ def select(rows, closed, lookup, now):
                 closed[key, d] = min(stamp, closed.get((key, d), stamp))
         if not fresh(stamp, now):
             continue
-        rank = (SOURCES.index(r["source"]), -stamp, -captured)
+        rank = (order[source], -stamp, -captured)
         prior = eligible[key].get(side)
         if prior is None or rank < prior[0]:
             eligible[key][side] = rank, r
@@ -193,7 +215,11 @@ def select(rows, closed, lookup, now):
         for side, (_, r) in by_side.items():
             if (side == "whole") != (best == "whole") or not r:
                 continue
-            if r["provider_ms"] is None or r["source"].endswith("-tile"):
+            if (
+                r["provider_ms"] is None
+                or r["source"] == "google-tbilisi"
+                or r["source"].endswith("-tile")
+            ):
                 continue
             if side == "whole":
                 if not lookup[key][0]:
@@ -238,9 +264,15 @@ def project(package, manifest, frame, *, synthetic_bands=False, previous=None, r
     data = json.loads(package, object_pairs_hook=unique)
     require(not synthetic_bands or data["kind"] == "synthetic", "unqualified_bands")
     lookup = bindings(data, manifest)
-    fields(
-        frame, "version layout source_sha256 as_of_ms network_traffic fresh_observations waze_closures"
-    )
+    keys = "version layout source_sha256 as_of_ms network_traffic fresh_observations waze_closures"
+    require(type(frame) is dict)
+    if "eyes_sql_sha256" in frame:
+        fields(frame, keys + " eyes_sql_sha256")
+        require(frame["eyes_sql_sha256"] == EYES_SQL_SHA256, "unknown_traffic_schema")
+        order = EYES_ORDER
+    else:
+        fields(frame, keys)
+        order = ARCHIVE_ORDER
     integer(frame["version"], 1, 1)
     require(frame["layout"] == manifest["layout"], "layout_mismatch")
     require(frame["source_sha256"] == manifest["source_sha256"], "extract_mismatch")
@@ -248,7 +280,7 @@ def project(package, manifest, frame, *, synthetic_bands=False, previous=None, r
     for group in ("network_traffic", "fresh_observations", "waze_closures"):
         require(type(frame[group]) is list and len(frame[group]) <= 1_000_000)
     closed = {}
-    selected = select(frame["network_traffic"], closed, lookup, now)
+    selected = select(frame["network_traffic"], closed, lookup, now, order)
     observed = set()
     for r in frame["waze_closures"]:
         fields(r, "id checked_ms")

@@ -39,6 +39,14 @@ Only the first fix crosses the initial queue. It adds 80,686 ms to route cost. T
 
 Every binding is an ordered chain of `road`, `from` and `to` fractions along directed survey geometry. A section can straddle roads or cover part of one. The concatenated microdegree vertices must match the reviewed section, including intermediate bends. Split at an exact shape boundary or reject the binding. Overlap, gaps inside a section, contraflow bus roads and ambiguous geometry are refused. A mapper must still confirm side, levels, parallel roads and any skipped source vertices against the pinned layout. Rebuild after changes to the extract, layout, survey or lane package. Never copy an old numeric tile ID to a new graph.
 
+### Source priority
+
+For the collector at revision `3f8fabe7`, set `eyes_sql_sha256` on the frame to the SHA-256 of the reviewed `eyes.sql` bytes. The [schema](traffic.schema.json) pins that digest. The [SQLite example](../../test/georgia/traffic_sql.py) converts the Yandex inbox, Waze inbox and Waze partner feed to `yandex-inbox`, `waze-inbox` and `waze-partner` before export. All other readings retain their provider name. Never include the private scope in a frame.
+
+The Yandex inbox has first priority. Waze inbox and partner reports share second priority. Structured Google, Google Tbilisi, Yandex, Waze and Mapbox follow, then tile estimates. Google Tbilisi can win selection but supplies no timed speed. Any band 5 still contributes a closure. If two equally ranked feeds disagree at the same timestamps, discard the speed.
+
+Archived frames from collector revision `47a338f1` omit the field and keep the original order. The projector rejects unknown schema digests and new feed names in an archive.
+
 ## How observations affect a route
 
 * Handle closures **before** ranking speeds. A band 5 in any candidate or signed feed, or a separate Waze closure, closes every touched directed road to motor traffic. A directional report affects its side. A whole-section closure covers both sides of a two-way street. A stale or unbound closure refuses projection. Use independent `blocked` constraints for closures that also affect walking or cycling.

@@ -67,7 +67,7 @@
       "additionalProperties": false,
       "required": ["source", "section", "side", "band", "captured_ms", "provider_ms", "usable_ms", "ratio", "kmh"],
       "properties": {
-        "source": {"enum": ["google", "google-tile", "yandex", "yandex-tile", "waze", "mapbox", "mapbox-tile"]},
+        "source": {"enum": ["google", "google-tile", "yandex", "yandex-tile", "waze", "mapbox", "mapbox-tile", "google-tbilisi", "yandex-inbox", "waze-inbox", "waze-partner"]},
         "section": {"$ref": "#/$defs/sectionId"},
         "side": {"enum": ["whole", "forward", "reverse"]},
         "band": {"type": "integer", "minimum": 1, "maximum": 5},
@@ -106,11 +106,24 @@
         "fresh_observations",
         "waze_closures"
       ],
+      "if": {"required": ["eyes_sql_sha256"]},
+      "else": {
+        "properties": {
+          "network_traffic": {
+            "items": {
+              "properties": {
+                "source": {"enum": ["google", "google-tile", "yandex", "yandex-tile", "waze", "mapbox", "mapbox-tile"]}
+              }
+            }
+          }
+        }
+      },
       "properties": {
         "version": {"const": 1},
         "layout": {"type": "string", "pattern": "^eyes1-[0-9a-f]{16}$"},
         "source_sha256": {"$ref": "#/$defs/digest"},
         "as_of_ms": {"$ref": "#/$defs/ms"},
+        "eyes_sql_sha256": {"const": "a6359992705e55cafc6fe9c373c59a65ff87928a3efda6e546ecf37090bd3488"},
         "network_traffic": {"type": "array", "items": {"$ref": "#/$defs/reading"}, "minItems": 0, "maxItems": 1000000},
         "fresh_observations": {"type": "array", "items": {"$ref": "#/$defs/feed"}, "minItems": 0, "maxItems": 1000000},
         "waze_closures": {"type": "array", "items": {"$ref": "#/$defs/closure"}, "minItems": 0, "maxItems": 1000000}

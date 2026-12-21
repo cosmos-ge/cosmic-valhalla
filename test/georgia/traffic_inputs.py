@@ -12,7 +12,7 @@ from traffic import EXTRACT, LAYOUT, NOW, file_bytes, sha
 
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 from georgia_pack import encode
-from georgia_traffic import project
+from georgia_traffic import EYES_SQL_SHA256, project
 
 KEY = 7_800_000
 A, B, C = [[round(44.780 + 0.0004 * i, 6), 41.75] for i in range(3)]
@@ -162,6 +162,34 @@ class Projection(unittest.TestCase):
         rival = observation(source="yandex", kmh=20)
         self.assertEqual(self.make(rival, f)["penalties"], [])
         self.assertEqual(self.make(f, rival)["penalties"], [])
+
+    def test_collector_order_is_pinned_and_preserves_archived_frames(self):
+        tile = observation(source="google-tile", side="whole")
+        direct = observation(source="waze", kmh=20)
+        partner = observation(source="waze-partner", kmh=7)
+        inbox = observation(source="yandex-inbox", kmh=12)
+        self.assertEqual(self.make(tile, direct)["penalties"], [])
+        with self.assertRaises(ValueError):
+            self.make(partner)
+        self.frame["eyes_sql_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "unknown_traffic_schema"):
+            self.make(direct)
+        self.frame["eyes_sql_sha256"] = EYES_SQL_SHA256
+        self.assertEqual(self.make(tile, direct), self.make(direct))
+        whole = observation(side="whole")
+        self.assertEqual(self.make(whole, partner), self.make(partner))
+        self.assertEqual(self.make(whole, partner, inbox), self.make(inbox))
+        self.assertEqual(self.make(inbox, partner, whole), self.make(inbox))
+        rival = observation(source="waze-inbox", kmh=13)
+        self.assertEqual(self.make(partner, rival)["penalties"], [])
+        self.assertEqual(self.make(rival, partner)["penalties"], [])
+        city = observation(source="google-tbilisi", provider_ms=None)
+        self.assertEqual(self.make(city, direct)["penalties"], [])
+        self.assertEqual(self.make(dict(city, provider_ms=NOW - 100))["penalties"], [])
+        closed = self.make(inbox, dict(city, band=5))
+        self.assertEqual([c["road"] for c in closed["closures"]], ["ab", "bc"])
+        with self.assertRaises(ValueError):
+            self.make(dict(partner, scope="private"))
 
     def test_closures_beat_green_and_preserve_sides(self):
         green = observation(side="whole", band=1, kmh=55)
