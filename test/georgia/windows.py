@@ -120,6 +120,22 @@ class Windows(unittest.TestCase):
                 [s["road"] for s in result["steps"]], "r9 r16 r19 r13 r6 r2 r10 r12 r20 r17".split()
             )
 
+    def test_a_later_opening_cannot_send_a_walker_around_the_district_before_a_pickup(self):
+        data = grid(random.Random(6114))
+        start, pickup, end = at("r15", 1), at("r1", 0.25), at("r18", 1)
+        q = request(data, "pedestrian", start, pickup, end, departure=MONDAY + 14)
+        # The path enumerator admits an extra circuit before the pickup to reach the 08:20 opening.
+        self.assertEqual(plans(data, q), [(1479846, 1269846)])
+        visit = dict(q, locations=[start, at("r19", 1), pickup, end])
+        self.assertEqual(min(plans(data, visit)), (1479846, 1269846))
+        for route in self.routers(data["roads"]):
+            direct = route(dict(q, locations=[start, pickup]))
+            self.assertEqual(direct["time_ms"], 159825)
+            self.assertEqual(route(q), {"error": "no_route"})
+            required = route(visit)
+            self.assertEqual((required["weight_ms"], required["time_ms"]), (1479846, 1269846))
+            self.assertEqual(sum(s["time_ms"] for s in required["steps"] if s["leg"] < 2), 661939)
+
     def test_a_closed_unused_street_cannot_rule_out_a_parallel_block(self):
         for route in self.routers(grid(random.Random(5953))["roads"]):
             q = request(self.data, "auto", at("r5", 0), at("r15", 1), departure=MONDAY)
