@@ -2,6 +2,7 @@ file(GLOB headers ${VALHALLA_SOURCE_DIR}/valhalla/tyr/*.h)
 
 set(sources
   actor.cc
+  georgia.cc
   height_serializer.cc
   isochrone_serializer.cc
   matrix_serializer.cc
@@ -40,6 +41,7 @@ valhalla_module(NAME tyr
       ${vtzero_include_dir}
       ${VALHALLA_SOURCE_DIR}/third_party/protozero/include
   DEPENDS
+    valhalla::georgia
     valhalla::loki
     valhalla::thor
     valhalla::odin

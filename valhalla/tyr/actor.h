@@ -2,6 +2,7 @@
 #define VALHALLA_TYR_ACTOR_H_
 
 #include <valhalla/baldr/graphreader.h>
+#include <valhalla/georgia/router.h>
 #include <valhalla/proto/api.pb.h>
 
 #include <boost/property_tree/ptree_fwd.hpp>
@@ -34,6 +35,8 @@ public:
    * Manually clean the underlying workers
    */
   void cleanup();
+
+  georgia::Router georgia_router(std::string_view survey, const georgia::Settings& settings);
 
   /**
    * Perform the action specified in the options. This will both fill out the api object passed in and

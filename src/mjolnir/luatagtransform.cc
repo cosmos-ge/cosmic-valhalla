@@ -4,8 +4,10 @@
 
 #include <osmium/osm/tag.hpp>
 
+#include <algorithm>
 #include <format>
 #include <stdexcept>
+#include <utility>
 
 extern "C" {
 #include <lauxlib.h>
@@ -107,7 +109,8 @@ Tags LuaTagTransform::Transform(OSMType type, uint64_t osmid, const osmium::TagL
       lua_pop(state_, 1);
     }
 
-    // pull out the keys and values into a map
+    // Lua iteration order depends on the process hash seed, but tile bytes must be stable.
+    Tags::value_container_type transformed;
     lua_pushnil(state_);
     while (lua_next(state_, -2) != 0) {
       const char* key = lua_tostring(state_, -2);
@@ -120,7 +123,7 @@ Tags LuaTagTransform::Transform(OSMType type, uint64_t osmid, const osmium::TagL
         LOG_ERROR("Invalid value in Lua function: {}.", lua_func);
         break;
       }
-      result[key] = value;
+      transformed.emplace_back(key, value);
       lua_pop(state_, 1);
     }
 
@@ -128,8 +131,9 @@ Tags LuaTagTransform::Transform(OSMType type, uint64_t osmid, const osmium::TagL
     int filter = lua_tointeger(state_, -2);
     lua_pop(state_, 2);
 
-    if (filter) {
-      result.clear();
+    if (!filter) {
+      std::sort(transformed.begin(), transformed.end());
+      result.replace(std::move(transformed));
     }
   } catch (std::exception& e) {
     LOG_ERROR("Exception in Lua function: {}: {}", lua_func, e.what());

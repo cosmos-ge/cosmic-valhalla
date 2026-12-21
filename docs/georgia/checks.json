@@ -1,0 +1,866 @@
+{
+  "engine": "0d01a5a518430965a975e56c84c2c935327ebb37",
+  "initial_suite": "6f679e03d95919fd4e155b9e5ad9981dcb32a3c7",
+  "baseline": "266e7d5da262cba675e2170904cc20e8c14b9a5e",
+  "oracle": {
+    "plain": {
+      "common_exit": 2601,
+      "maps": 120,
+      "need_lane": 8199,
+      "parallel": 461,
+      "queries": 108000,
+      "refused": 88520,
+      "reroutes": 54000,
+      "routed": 19480,
+      "routed_by_mode": {
+        "auto": 1956,
+        "bicycle": 2108,
+        "bus": 2797,
+        "hiking": 1757,
+        "moped": 2098,
+        "motorcycle": 1896,
+        "pedestrian": 2034,
+        "taxi": 2922,
+        "truck": 1912
+      },
+      "seed": 734291,
+      "via": 10800
+    },
+    "indexed": {
+      "common_exit": 2601,
+      "maps": 120,
+      "need_lane": 8199,
+      "parallel": 461,
+      "queries": 108000,
+      "refused": 88520,
+      "reroutes": 54000,
+      "routed": 19480,
+      "routed_by_mode": {
+        "auto": 1956,
+        "bicycle": 2108,
+        "bus": 2797,
+        "hiking": 1757,
+        "moped": 2098,
+        "motorcycle": 1896,
+        "pedestrian": 2034,
+        "taxi": 2922,
+        "truck": 1912
+      },
+      "seed": 734291,
+      "via": 10800
+    },
+    "timed": {
+      "seed": 58623,
+      "replies": 184320,
+      "routed": 38760,
+      "refused": 145560
+    },
+    "cycles": [
+      {
+        "seed": 1,
+        "asked": 4040,
+        "refused": 3264,
+        "routed": 776
+      },
+      {
+        "seed": 2,
+        "asked": 3960,
+        "refused": 3268,
+        "routed": 692
+      },
+      {
+        "seed": 3,
+        "asked": 3952,
+        "refused": 3246,
+        "routed": 706
+      },
+      {
+        "seed": 4,
+        "asked": 4192,
+        "refused": 3310,
+        "routed": 882
+      },
+      {
+        "seed": 5,
+        "asked": 4144,
+        "routed": 848,
+        "refused": 3296
+      },
+      {
+        "seed": 23,
+        "asked": 4072,
+        "routed": 816,
+        "refused": 3256
+      },
+      {
+        "seed": 71,
+        "asked": 4016,
+        "refused": 3272,
+        "routed": 744
+      },
+      {
+        "seed": 181,
+        "asked": 4064,
+        "refused": 3280,
+        "routed": 784
+      }
+    ],
+    "corridors": {
+      "lane_required": 113,
+      "no_route": 2857,
+      "overlay": 15771,
+      "queries": 45000,
+      "reused": 24605,
+      "routed": 42030
+    },
+    "rotated": {
+      "estimated_ambiguous": 41572,
+      "estimated_match": 27706,
+      "estimated_unsnappable": 2722,
+      "measured_ambiguous": 30280,
+      "measured_match": 41720
+    },
+    "bends": [
+      {
+        "seed": 49702,
+        "fixes": 60000,
+        "ambiguous_location": 32881,
+        "correct": 27116,
+        "unsnappable": 3,
+        "lane_only": {
+          "correct": 13588,
+          "ambiguous_location": 16411,
+          "unsnappable": 1
+        },
+        "observed": {
+          "correct": 24684,
+          "resolved": 11096,
+          "ambiguous_location": 5315,
+          "unsnappable": 1
+        }
+      },
+      {
+        "seed": 585,
+        "fixes": 60000,
+        "ambiguous_location": 31871,
+        "correct": 28122,
+        "unsnappable": 7,
+        "lane_only": {
+          "ambiguous_location": 16035,
+          "correct": 13960,
+          "unsnappable": 5
+        },
+        "observed": {
+          "resolved": 10854,
+          "correct": 24814,
+          "ambiguous_location": 5181,
+          "unsnappable": 5
+        }
+      },
+      {
+        "seed": 41076,
+        "fixes": 60000,
+        "correct": 28988,
+        "ambiguous_location": 31007,
+        "unsnappable": 5,
+        "lane_only": {
+          "correct": 14546,
+          "ambiguous_location": 15451,
+          "unsnappable": 3
+        },
+        "observed": {
+          "correct": 25062,
+          "resolved": 10516,
+          "ambiguous_location": 4935,
+          "unsnappable": 3
+        }
+      }
+    ],
+    "dense": [
+      {
+        "seed": 734291,
+        "roads": 840,
+        "modes": 9,
+        "queries": 495,
+        "routed": 493,
+        "disconnected": 9,
+        "core_searches": 197,
+        "reused": 295,
+        "max_maintenance": 2179
+      },
+      {
+        "seed": 891,
+        "roads": 840,
+        "modes": 9,
+        "queries": 495,
+        "routed": 494,
+        "disconnected": 9,
+        "core_searches": 199,
+        "reused": 295,
+        "max_maintenance": 2111
+      },
+      {
+        "seed": 1312,
+        "roads": 840,
+        "modes": 9,
+        "queries": 495,
+        "routed": 494,
+        "disconnected": 9,
+        "core_searches": 198,
+        "reused": 296,
+        "max_maintenance": 2162
+      },
+      {
+        "seed": 13011,
+        "roads": 840,
+        "modes": 9,
+        "queries": 495,
+        "routed": 492,
+        "disconnected": 9,
+        "core_searches": 198,
+        "reused": 294,
+        "max_maintenance": 2172
+      },
+      {
+        "seed": 9031,
+        "roads": 840,
+        "modes": 9,
+        "queries": 495,
+        "routed": 493,
+        "disconnected": 9,
+        "core_searches": 198,
+        "reused": 295,
+        "max_maintenance": 2166
+      }
+    ],
+    "overlay": {
+      "after": 45,
+      "before": 45,
+      "no_route": 1329,
+      "repair": 3081,
+      "unchanged": 630
+    }
+  },
+  "native_replays": {
+    "paired-101": {
+      "bytes": 11906822,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 27000,
+      "sha256": "c39b42752d477cd07d00a8a73efda8285d3fc18368e737e3b391fcf4eeb54219",
+      "tiles": 5,
+      "version": 1,
+      "cases": 1650,
+      "modes": [
+        "auto"
+      ],
+      "replies_sha256": "e09c18fd022c660384f657c61772579a5036ff3a1b9f3acde4d7b715c40a9953",
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+      "offline_refused_tiles": true
+    },
+    "shared-101": {
+      "bytes": 20502008,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 40400,
+      "sha256": "617f7da4c35d2a904e98faf69e9dccd189a921084388037104a3b267a470385a",
+      "tiles": 4,
+      "version": 1,
+      "cases": 7434,
+      "modes": [
+        "auto",
+        "bus",
+        "taxi",
+        "truck",
+        "motorcycle",
+        "moped",
+        "hiking",
+        "pedestrian",
+        "bicycle"
+      ],
+      "replies_sha256": "e04fcb5fa2369ef78f216b0e67161f8e65ae59992dbe11e205e41cb9866fd9a8",
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+      "offline_refused_tiles": true
+    }
+  },
+  "fresh_builds": [
+    {
+      "binaries": {
+        "valhalla_build_extract": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+        "valhalla_build_tiles": "9f0ffeeaa05ff588737f4149440ef16733079f14bccaf93bb5a2a8c94673d5f3",
+        "valhalla_ways_to_edges": "dcb9481df9e96838d081665bd7bae54a7fb8d92bddf9f3a90dff0a8416a31837"
+      },
+      "rebuilt": {
+        "archive_sha256": "feacb7201969b6ce0bac9bcbec9f97a2af66f9d5269b6588550661bb80b4cfcf",
+        "generated": {
+          "grid.osm": "59c979df7a8a1cc72a3cf8dccbae1f77854b1ae081047ad7d6a7f622715a2709",
+          "survey.json": "d8a6626d0c520fc29ebbece616a1a0c3ed6f9dd1116839ae40c6ecbbeab8e2c4",
+          "tiles": "a983f15f73d6ef40e235f49a03d20b6bb715ced411ee13f398f5a9f94992bac1",
+          "valhalla.json": "d8aded0921274c8286b7332be22da81aca931777696c8b3c66519ce1e05050e8"
+        },
+        "inputs": {
+          "size": 41,
+          "topology": "mixed"
+        },
+        "lanes": 5520,
+        "roads": 4400
+      },
+      "replay": {
+        "bytes": 1914603,
+        "cases": 178,
+        "generation": "benchmark-v1",
+        "kind": "synthetic",
+        "modes": [
+          "auto"
+        ],
+        "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+        "offline_refused_tiles": true,
+        "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+        "replies_sha256": "4ce55d7ad2a511aa90a3ff4ae81ba5700bcba6bd907d606bd8a6ae7dd0059cdc",
+        "roads": 4400,
+        "sha256": "1854c048673b588d7186351035a5c3ee8d0972da49b0b5f4707c7e60a22a704b",
+        "tiles": 2,
+        "version": 1
+      }
+    },
+    {
+      "binaries": {
+        "valhalla_build_extract": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+        "valhalla_build_tiles": "9f0ffeeaa05ff588737f4149440ef16733079f14bccaf93bb5a2a8c94673d5f3",
+        "valhalla_ways_to_edges": "dcb9481df9e96838d081665bd7bae54a7fb8d92bddf9f3a90dff0a8416a31837"
+      },
+      "rebuilt": {
+        "archive_sha256": "ece384de047e87492cc3e4629057ea388c4478598524ef244e7cc175e904e4df",
+        "generated": {
+          "grid.osm": "5177f78c463f4e8ca4422766244e979fae25516fe8774409f8f66afdad2333a6",
+          "survey.json": "1fb4810534cde6d27c2f01afb053024277746a06b6eb90bdfa0b818f4e5add25",
+          "tiles": "d9f4317b8585bb2e2180bc14174e3c94d2a7f479e3423f7bc0393a5d6c9d1c3f",
+          "valhalla.json": "d8aded0921274c8286b7332be22da81aca931777696c8b3c66519ce1e05050e8"
+        },
+        "inputs": {
+          "size": 17,
+          "topology": "shared"
+        },
+        "lanes": 1088,
+        "roads": 1088
+      },
+      "replay": {
+        "bytes": 532982,
+        "cases": 810,
+        "generation": "benchmark-v1",
+        "kind": "synthetic",
+        "modes": [
+          "auto",
+          "bus",
+          "taxi",
+          "truck",
+          "motorcycle",
+          "moped",
+          "hiking",
+          "pedestrian",
+          "bicycle"
+        ],
+        "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+        "offline_refused_tiles": true,
+        "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9",
+        "replies_sha256": "d5669de3d1de7016a725a0ef1164fc80827a175fa8c4e54308a12b2a5e3c4f93",
+        "roads": 1088,
+        "sha256": "bae07d9c6322b2a1484e95f7ce563be572fe8ed3b8a6c39789e58d04062b8880",
+        "tiles": 1,
+        "version": 1
+      }
+    }
+  ],
+  "rss": {
+    "paired-41": {
+      "bytes": 1914639,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 4400,
+      "sha256": "df251911a03e5d47b55a2c7a722e0cec269dfcde9fa31b9457b09b513755dd0b",
+      "tiles": 2,
+      "version": 1,
+      "calls": 824,
+      "ordinary": {
+        "peak_kib": 20876,
+        "current_kib": 19256,
+        "replies_sha256": "d6a9e67d2678676bd081882edf248e783963d4632cf4e9b50f7b4684053683e7"
+      },
+      "prepared": {
+        "peak_kib": 22388,
+        "current_kib": 22388,
+        "replies_sha256": "d6a9e67d2678676bd081882edf248e783963d4632cf4e9b50f7b4684053683e7"
+      },
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9"
+    },
+    "paired-101": {
+      "bytes": 11906822,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 27000,
+      "sha256": "c39b42752d477cd07d00a8a73efda8285d3fc18368e737e3b391fcf4eeb54219",
+      "tiles": 5,
+      "version": 1,
+      "calls": 824,
+      "ordinary": {
+        "peak_kib": 85040,
+        "current_kib": 68312,
+        "replies_sha256": "4380acbc96a53e8c46310af7c376454d81ca6b2859937015b3098727e78b0d9b"
+      },
+      "prepared": {
+        "peak_kib": 85676,
+        "current_kib": 78388,
+        "replies_sha256": "4380acbc96a53e8c46310af7c376454d81ca6b2859937015b3098727e78b0d9b"
+      },
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9"
+    },
+    "shared-101": {
+      "bytes": 20502008,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 40400,
+      "sha256": "617f7da4c35d2a904e98faf69e9dccd189a921084388037104a3b267a470385a",
+      "tiles": 4,
+      "version": 1,
+      "calls": 824,
+      "ordinary": {
+        "peak_kib": 121960,
+        "current_kib": 101688,
+        "replies_sha256": "391b3aa3608aa2e48619e2ace20f07cd358e062c0b03e5d274f5c17a5e7875a6"
+      },
+      "prepared": {
+        "peak_kib": 121184,
+        "current_kib": 101716,
+        "replies_sha256": "391b3aa3608aa2e48619e2ace20f07cd358e062c0b03e5d274f5c17a5e7875a6"
+      },
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9"
+    },
+    "paired-151": {
+      "bytes": 26937827,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 60600,
+      "sha256": "d668e9615d4f78bd65bd73eca493e2aeb62abda52ef63d881649e75ccd5b26ac",
+      "tiles": 5,
+      "version": 1,
+      "calls": 824,
+      "ordinary": {
+        "peak_kib": 176140,
+        "current_kib": 141616,
+        "replies_sha256": "2dedd71ae66152823a564cc15db9f3d2bb80b28163401669326a5d2406312c3a"
+      },
+      "prepared": {
+        "peak_kib": 176188,
+        "current_kib": 141636,
+        "replies_sha256": "2dedd71ae66152823a564cc15db9f3d2bb80b28163401669326a5d2406312c3a"
+      },
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9"
+    },
+    "shared-200": {
+      "bytes": 81520659,
+      "generation": "benchmark-v1",
+      "kind": "synthetic",
+      "roads": 159200,
+      "sha256": "4c0dfb57d8200176d221e4aee808a3c9f40da59e35187c935bddbd204283f526",
+      "tiles": 4,
+      "version": 1,
+      "calls": 824,
+      "ordinary": {
+        "peak_kib": 454608,
+        "current_kib": 373000,
+        "replies_sha256": "713490515d3edfd8b42e99fc40ade832ee8a6f2349458155e044ceca47e9aecd"
+      },
+      "prepared": {
+        "peak_kib": 454796,
+        "current_kib": 372980,
+        "replies_sha256": "713490515d3edfd8b42e99fc40ade832ee8a6f2349458155e044ceca47e9aecd"
+      },
+      "native_sha256": "33f7c91e2bc72e7b77826c962ee123d2cfaff76d5d2a36a14a71a30f4e873623",
+      "offline_sha256": "71e762f1cc9cab9b098d39409635191aafd8cf595a1ad4deeaeac7c001d3bcd9"
+    }
+  },
+  "regional": {
+    "source_sha256": "800af74e47c1b973d9b292c950f4fd3b475be6790d1cd3d4cefaf602efcd13f5",
+    "config_sha256": "53f3893e488ea28e9c0b4e8159c9a3a7250c181ac6e3f3db3ad9ac0efb8c7041",
+    "reader_config_sha256": "eb66e6bc86e7a2b0aa48a77aef532d11f4957689b09883034735d105256b3460",
+    "reference": {
+      "builder": "edfca41cc56364608e8316ac6c91bb291783f12b15b8e8e34b14556f8ad10af0",
+      "extractor": "70c24e758a29790416baa04c5e010675a109617ffe0c48c7accbe42e5005187d",
+      "reader": "906f0b9dff11b5fa44ec6fc533697b2b7280ec0fdc30d08d0377e81679799ea1",
+      "tiles": 376,
+      "tile_list_sha256": "91138b3535d30b5ca28e5c42e5e7e5457576070adc8aefec985caac39f2ac1ca",
+      "archive_sha256": "96eadd61820c307a567b46b73c0d5e866b9e3e064b2a26e36718542a92002814"
+    },
+    "candidate": {
+      "builder": "9f0ffeeaa05ff588737f4149440ef16733079f14bccaf93bb5a2a8c94673d5f3",
+      "extractor": "6714742ef2a424609bbc741a73bb7b42a588d05db0dca8b47ac791c2a1387cbb",
+      "reader": "dcb9481df9e96838d081665bd7bae54a7fb8d92bddf9f3a90dff0a8416a31837",
+      "tiles": 376,
+      "tile_list_sha256": "38eb29452a18f0da225adb55fe003f219702679e5bf6e855a71449fbedf30381",
+      "archive_sha256": "d0d6cb6f728f1c6721cbf3ec6eb66bf1c65fda17f0f22c5bc714de275557722d"
+    },
+    "delta": {
+      "reference_export_sha256": "bbf1b2e55105264a06ae9f59307bd12780210d062d0a7e741c278b6b5e90bb74",
+      "candidate_export_sha256": "70e3582a5cb681885680bdbe3e74bbeaff7ea589ea2b4041112859150aeaabad",
+      "ways": [
+        274989,
+        274988
+      ],
+      "mappings": [
+        1147087,
+        1147077
+      ],
+      "added_ways": 0,
+      "removed_ways": 1,
+      "changed_ways": 274973,
+      "changed_directions": 0,
+      "shared_ids": 965408,
+      "repurposed_ids": 964300
+    }
+  },
+  "truck_control": {
+    "backend": "60bbc9ad78ba46800ad83f229e240c92688bf58b8a892426432458776411338f",
+    "candidate": "4e992094913228ead6fdd3a66fef5bf87feba32260c91411d149ec9688593969",
+    "new_destination": {
+      "counts": {
+        "standard_replies": 0,
+        "standard_shapes": 272,
+        "adjusted_replies": 400,
+        "adjusted_shapes": 400,
+        "pairs": 400
+      },
+      "adjusted_deltas": {},
+      "requests": "ca9d5c4fb5be5b4b17ecd1360d51cd915f94a54fe8f7af8f111600fe60dbb5a8"
+    },
+    "same_destination": {
+      "counts": {
+        "standard_replies": 0,
+        "standard_shapes": 281,
+        "adjusted_replies": 400,
+        "adjusted_shapes": 400,
+        "pairs": 400
+      },
+      "adjusted_deltas": {},
+      "requests": "7c30bc94c0de7835778f7fa9667abf054ce9a2c97f5f4ffa0b8ce7ade5601067"
+    }
+  },
+  "linux_aarch64": {
+    "compiler": "GNU 15.2.0",
+    "runner": "qemu-aarch64 10.2.1, Linux user mode",
+    "elf_sha256": "954d0885e07052155a7bc630ce4d2bc2ae051bad425de8fe12fb59638bf79122",
+    "replays": {
+      "paired-101": {
+        "sha256": "c39b42752d477cd07d00a8a73efda8285d3fc18368e737e3b391fcf4eeb54219",
+        "cases": 1650,
+        "replies_sha256": "e09c18fd022c660384f657c61772579a5036ff3a1b9f3acde4d7b715c40a9953",
+        "offline_refused_tiles": true
+      },
+      "shared-101": {
+        "sha256": "617f7da4c35d2a904e98faf69e9dccd189a921084388037104a3b267a470385a",
+        "cases": 7434,
+        "replies_sha256": "e04fcb5fa2369ef78f216b0e67161f8e65ae59992dbe11e205e41cb9866fd9a8",
+        "offline_refused_tiles": true
+      }
+    },
+    "checks": [
+      "georgia_offline",
+      "georgia_c_api",
+      "acceptance",
+      "refusals",
+      "network",
+      "windows",
+      "fixes",
+      "bends",
+      "corridors",
+      "cycles",
+      "timed",
+      "oracle",
+      "indexed_oracle",
+      "dense",
+      "overlays"
+    ]
+  },
+  "districts": {
+    "mountains.json": "dc6b3ed409d770dcc1d1c60ea8c67f3d829e122c8aa884125a1e1c03ae7d52cd",
+    "old-tbilisi.json": "58c416ff9beb777c637a1b624f1f131a4dc0d5fe8ab44abca9070fc05e5661ea",
+    "saburtalo.json": "5d1684e461c73de732823ef2342505e0b99f16f3cfdf863c1ba4562e0e8803d5",
+    "vake.json": "729f317c1e8b17fa8f47932b14d7873d16d3317ccc9ab0ba78a5675eac2e5e35"
+  },
+  "vake_sweep": {
+    "samples": 7200,
+    "offsets": 100,
+    "policies": 9,
+    "blocked_states": 2,
+    "origin_lane_states": 4,
+    "expected": {
+      "bus-turn": 932,
+      "loop": 3302,
+      "no_route": 2078,
+      "lane_required": 888
+    },
+    "test_sha256": "71edc2f593c410067175d25941b0a67ef8a9bb0be864a7cff6689c05ed1a546a",
+    "generator_sha256": "6acd25c8f300b13edb28821bf1398748e870e03c27be7c88e3c066f7b77ef8a0",
+    "template_sha256": "fc85129ddfc718ccb7c89ab8d5c914617f6c205f8a79e20e19813561d5fccc9f"
+  },
+  "stress_test": {
+    "valhalla_costing": "auto",
+    "valhalla_options": {},
+    "georgia_costing": "auto",
+    "size": 200,
+    "topology": "shared",
+    "approach": "single",
+    "open_us": {
+      "backend": 5564,
+      "fork": 5264,
+      "unprepared": 2393634,
+      "georgia": 2471178
+    },
+    "prepare_us": 528214,
+    "new_destination": {
+      "queries": 400,
+      "heading_counts": {
+        "0": 84,
+        "90": 124,
+        "180": 91,
+        "270": 101
+      },
+      "fork_changed_replies": 0,
+      "fork_changed_shapes": 0,
+      "prepared_search": {
+        "warmup": {
+          "indexed": 12,
+          "fallback": 0,
+          "reused_destination": 0,
+          "maintenance_queries": 0,
+          "maintenance_visits": 0,
+          "visits": 60754,
+          "core_searches": 12
+        },
+        "measured": {
+          "indexed": 400,
+          "fallback": 0,
+          "reused_destination": 0,
+          "maintenance_queries": 0,
+          "maintenance_visits": 0,
+          "visits": 1901040,
+          "core_searches": 400
+        }
+      },
+      "distinct_origins": 398,
+      "distinct_destinations": 400,
+      "requests_sha256": "84746fea78d7cb40039af2f3f0122a08135dbfce68340116ab87929358a0b5b3",
+      "first_two_us": {
+        "backend": [
+          74125.06,
+          27149.27
+        ],
+        "fork": [
+          60520.87,
+          26685.08
+        ],
+        "unprepared": [
+          1673.17,
+          1627.12
+        ],
+        "georgia": [
+          1500.93,
+          1379.45
+        ]
+      },
+      "warmups": 12,
+      "timings": {
+        "backend": {
+          "p50_us": 21486.58,
+          "p95_us": 38732.68,
+          "p99_us": 44649.85
+        },
+        "fork": {
+          "p50_us": 21989.92,
+          "p95_us": 38457.08,
+          "p99_us": 42826.79
+        },
+        "unprepared": {
+          "p50_us": 5062.07,
+          "p95_us": 26923.35,
+          "p99_us": 43842.82
+        },
+        "georgia": {
+          "p50_us": 1565.06,
+          "p95_us": 5932.17,
+          "p99_us": 11162.89
+        }
+      },
+      "median_reply_bytes": {
+        "backend": 4204.5,
+        "fork": 4204.5,
+        "unprepared": 6280.0,
+        "georgia": 6280.0
+      },
+      "comparison": {
+        "backend": {
+          "p50_ratio": 13.73,
+          "median_paired_ratio": 13.94,
+          "faster_pairs": 400,
+          "speedup_same_length": 17.46,
+          "signed_distance_pct_range": [
+            -56.325,
+            0.248
+          ],
+          "max_distance_difference_pct": 56.325,
+          "median_distance_difference_pct": 12.9,
+          "within_one_pct": 126
+        },
+        "fork": {
+          "p50_ratio": 14.05,
+          "median_paired_ratio": 14.0,
+          "faster_pairs": 400,
+          "speedup_same_length": 17.56,
+          "signed_distance_pct_range": [
+            -56.325,
+            0.248
+          ],
+          "max_distance_difference_pct": 56.325,
+          "median_distance_difference_pct": 12.9,
+          "within_one_pct": 126
+        }
+      }
+    },
+    "same_destination": {
+      "queries": 400,
+      "heading_counts": {
+        "0": 91,
+        "90": 123,
+        "180": 81,
+        "270": 105
+      },
+      "fork_changed_replies": 0,
+      "fork_changed_shapes": 0,
+      "prepared_search": {
+        "warmup": {
+          "indexed": 12,
+          "fallback": 0,
+          "reused_destination": 0,
+          "maintenance_queries": 11,
+          "maintenance_visits": 44544,
+          "visits": 88900,
+          "core_searches": 12
+        },
+        "measured": {
+          "indexed": 400,
+          "fallback": 0,
+          "reused_destination": 361,
+          "maintenance_queries": 39,
+          "maintenance_visits": 157066,
+          "visits": 283707,
+          "core_searches": 39
+        }
+      },
+      "distinct_origins": 397,
+      "distinct_destinations": 1,
+      "requests_sha256": "4cacce1739e151dd91e869a32ffe7c77a9cdc63b6bd972339367cf0b889852d9",
+      "first_two_us": {
+        "backend": [
+          11990.0,
+          23557.83
+        ],
+        "fork": [
+          12169.31,
+          23912.85
+        ],
+        "unprepared": [
+          1235.93,
+          1306.83
+        ],
+        "georgia": [
+          941.03,
+          2079.41
+        ]
+      },
+      "warmups": 12,
+      "timings": {
+        "backend": {
+          "p50_us": 23343.9,
+          "p95_us": 41743.95,
+          "p99_us": 44849.67
+        },
+        "fork": {
+          "p50_us": 23859.77,
+          "p95_us": 41818.63,
+          "p99_us": 45155.36
+        },
+        "unprepared": {
+          "p50_us": 99.51,
+          "p95_us": 3473.61,
+          "p99_us": 6361.16
+        },
+        "georgia": {
+          "p50_us": 86.41,
+          "p95_us": 1779.32,
+          "p99_us": 3586.98
+        }
+      },
+      "median_reply_bytes": {
+        "backend": 4089.0,
+        "fork": 4089.0,
+        "unprepared": 6424.5,
+        "georgia": 6424.5
+      },
+      "comparison": {
+        "backend": {
+          "p50_ratio": 270.17,
+          "median_paired_ratio": 270.65,
+          "faster_pairs": 400,
+          "speedup_same_length": 293.61,
+          "signed_distance_pct_range": [
+            -48.677,
+            0.139
+          ],
+          "max_distance_difference_pct": 48.677,
+          "median_distance_difference_pct": 21.719,
+          "within_one_pct": 143
+        },
+        "fork": {
+          "p50_ratio": 276.14,
+          "median_paired_ratio": 275.48,
+          "faster_pairs": 400,
+          "speedup_same_length": 294.3,
+          "signed_distance_pct_range": [
+            -48.677,
+            0.139
+          ],
+          "max_distance_difference_pct": 48.677,
+          "median_distance_difference_pct": 21.719,
+          "within_one_pct": 143
+        }
+      }
+    },
+    "graph": {
+      "inputs": {
+        "size": 200,
+        "topology": "shared",
+        "config": "eb66e6bc86e7a2b0aa48a77aef532d11f4957689b09883034735d105256b3460",
+        "generator": "5ecd9d824536d482acb4b2ae87b221bf5887f49f815f3489b1db416738869f96",
+        "builder": "edfca41cc56364608e8316ac6c91bb291783f12b15b8e8e34b14556f8ad10af0",
+        "indexer": "906f0b9dff11b5fa44ec6fc533697b2b7280ec0fdc30d08d0377e81679799ea1"
+      },
+      "generated": {
+        "grid.osm": "3d3115bab8fa3841c70c1da82dc43e3075bae3141dee8c14b92f26975f98c618",
+        "survey.json": "9b3ead103cc2065ee7d3e3a31773a5369ec0d10f8ea88667c21c11d0021b12fd",
+        "valhalla.json": "68c0c774ea8f2d24e75bb7e1e1014374e76d1ab1717ff62ad6d6acd2d3597971",
+        "tiles": "455f4c5a6e7233ab9f29643bb7f436189d7d9cc8d74acb72ad191447046ab820"
+      },
+      "roads": 159200,
+      "lanes": 159200
+    },
+    "binaries": {
+      "backend": "60bbc9ad78ba46800ad83f229e240c92688bf58b8a892426432458776411338f",
+      "fork": "4e992094913228ead6fdd3a66fef5bf87feba32260c91411d149ec9688593969"
+    }
+  }
+}

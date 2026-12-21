@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <new>
+
 using namespace std;
 using namespace valhalla::baldr;
 using namespace valhalla::mjolnir;
@@ -16,6 +19,16 @@ namespace {
 
 TEST(ComplexRestriction, Sizeof) {
   EXPECT_EQ(sizeof(ComplexRestriction), kComplexRestrictionExpectedSize);
+}
+
+TEST(ComplexRestriction, StableTileBytes) {
+  using Record = std::array<unsigned char, sizeof(ComplexRestriction)>;
+  alignas(ComplexRestriction) Record zeroed{};
+  alignas(ComplexRestriction) Record dirty;
+  dirty.fill(0xff);
+  new (zeroed.data()) ComplexRestriction();
+  new (dirty.data()) ComplexRestriction();
+  EXPECT_EQ(zeroed, dirty);
 }
 
 TEST(ComplexRestriction, WalkViasBuilder) {

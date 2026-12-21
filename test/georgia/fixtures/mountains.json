@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "country": "GE",
+  "generation": "mountains-fixture-v1",
+  "kind": "synthetic",
+  "valid_from": 1735689600,
+  "valid_until": 1893456000,
+  "coverage": [[[44.599, 42.62835], [44.61, 42.62835], [44.61, 42.6335], [44.599, 42.6335]]],
+  "exclusions": [],
+  "roads": [
+    {
+      "id": "hut",
+      "name": {"ka": "თავშესაფარი", "en": "Mountain Hut"},
+      "shape": [[44.6, 42.63], [44.6015, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "gravel",
+      "level": 0,
+      "difficulty": 1,
+      "lanes": [
+        {"kind": "foot", "access": ["hiking", "pedestrian"], "arrows": ["left", "slight_left", "slight_right", "through"], "to": [{"road": "ridge", "lane": 1, "turn": "slight_right", "rotation": 16, "sign": {"ka": "ქედის ბილიკი", "en": "Ridge Trail", "bearing": 106}}, {"road": "forest", "lane": 1, "turn": "left", "rotation": 311, "sign": {"ka": "ტყის ბილიკი", "en": "Forest Path", "bearing": 41}}, {"road": "summer", "lane": 1, "turn": "slight_left", "rotation": 336, "sign": {"ka": "საზაფხულო ბილიკი", "en": "Summer Trail", "bearing": 66}}, {"road": "ford", "lane": 1, "turn": "through", "rotation": 0}, {"road": "climb", "lane": 1, "turn": "through", "rotation": 3}]}
+      ]
+    },
+    {
+      "id": "ridge",
+      "name": {"ka": "ქედის ბილიკი", "en": "Ridge Trail"},
+      "shape": [[44.6015, 42.63], [44.6045, 42.62935], [44.6075, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "rock",
+      "level": 0,
+      "difficulty": 3,
+      "ascent_m": 80,
+      "flags": ["exposed"],
+      "lanes": [
+        {"kind": "foot", "access": ["hiking"], "arrows": ["through"], "to": [{"road": "summit", "lane": 1, "turn": "through", "rotation": 16}]}
+      ]
+    },
+    {
+      "id": "forest",
+      "name": {"ka": "ტყის ბილიკი", "en": "Forest Path"},
+      "shape": [[44.6015, 42.63], [44.6045, 42.6325], [44.6075, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "gravel",
+      "level": 0,
+      "difficulty": 1,
+      "ascent_m": 50,
+      "descent_m": 25,
+      "flags": ["lit"],
+      "lanes": [
+        {"kind": "foot", "access": ["hiking", "pedestrian"], "arrows": ["through"], "to": [{"road": "summit", "lane": 1, "turn": "through", "rotation": 311}]}
+      ]
+    },
+    {
+      "id": "summer",
+      "name": {"ka": "საზაფხულო ბილიკი", "en": "Summer Trail"},
+      "shape": [[44.6015, 42.63], [44.6045, 42.631], [44.6075, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "dirt",
+      "level": 0,
+      "difficulty": 2,
+      "ascent_m": 25,
+      "closed": [{"modes": ["hiking"], "months": [11, 12, 1, 2, 3, 4]}],
+      "lanes": [
+        {"kind": "foot", "access": ["hiking"], "arrows": ["through"], "to": [{"road": "summit", "lane": 1, "turn": "through", "rotation": 336}]}
+      ]
+    },
+    {
+      "id": "ford",
+      "name": {"ka": "ფონი", "en": "River Ford"},
+      "shape": [[44.6015, 42.63], [44.6075, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "difficulty": 1,
+      "flags": ["ford"],
+      "lanes": [
+        {"kind": "foot", "access": ["hiking", "pedestrian"], "arrows": ["through"], "to": [{"road": "summit", "lane": 1, "turn": "through", "rotation": 0}]}
+      ]
+    },
+    {
+      "id": "climb",
+      "name": {"ka": "საცოცი მარშრუტი", "en": "Climbing Route"},
+      "shape": [[44.6015, 42.63], [44.6045, 42.6299], [44.6075, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "difficulty": 6,
+      "flags": ["via_ferrata"],
+      "lanes": [
+        {"kind": "foot", "access": ["hiking"], "arrows": ["through"], "to": [{"road": "summit", "lane": 1, "turn": "through", "rotation": 3}]}
+      ]
+    },
+    {
+      "id": "summit",
+      "name": {"ka": "მწვერვალი", "en": "Summit"},
+      "shape": [[44.6075, 42.63], [44.609, 42.63]],
+      "type": "trail",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "gravel",
+      "level": 0,
+      "difficulty": 1,
+      "ascent_m": 10,
+      "lanes": [
+        {"kind": "foot", "access": ["hiking", "pedestrian"], "arrows": [], "to": []}
+      ]
+    }
+  ]
+}

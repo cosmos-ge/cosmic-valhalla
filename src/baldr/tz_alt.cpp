@@ -51,16 +51,6 @@
 #    define _CRT_SECURE_NO_WARNINGS
 #  endif
 
-   // None of this happens with the MS SDK (at least VS14 which I tested), but:
-   // Compiling with mingw, we get "error: 'KF_FLAG_DEFAULT' was not declared in this scope."
-   // and error: 'SHGetKnownFolderPath' was not declared in this scope.".
-   // It seems when using mingw NTDDI_VERSION is undefined and that
-   // causes KNOWN_FOLDER_FLAG and the KF_ flags to not get defined.
-   // So we must define NTDDI_VERSION to get those flags on mingw.
-   // The docs say though here:
-   // https://msdn.microsoft.com/en-nz/library/windows/desktop/aa383745(v=vs.85).aspx
-   // that "If you define NTDDI_VERSION, you must also define _WIN32_WINNT."
-   // So we declare we require Vista or greater.
 #  ifdef __MINGW32__
    // otherwise LOGFONTW is not defined (defined in shobjidl.h if not NOGDI)
    // https://sourceforge.net/p/mingw-w64/bugs/834/
@@ -68,19 +58,12 @@
 #      undef NOGDI
 #    endif
 
-#    ifndef NTDDI_VERSION
-#      define NTDDI_VERSION 0x06000000
-#      ifndef _WIN32_WINNT
-#          define _WIN32_WINNT
-#      endif
-#      ifndef _WIN32_WINNT_VISTA
-#          define _WIN32_WINNT_VISTA
-#      endif
-#    elif NTDDI_VERSION < 0x06000000
-#      warning "If this fails to compile NTDDI_VERSION may be to low. See comments above."
-#    endif
+     // Let the MinGW headers derive NTDDI_VERSION from the target Windows SDK.
+     // Empty version macros break the arithmetic in sdkddkver.h.
+#    include <_mingw.h>
+#    include <sdkddkver.h>
 
-     // But once we define the values above we then get this linker error:
+     // Include the folder GUID definitions to avoid the linker error:
      // "tz.cpp:(.rdata$.refptr.FOLDERID_Downloads[.refptr.FOLDERID_Downloads]+0x0): "
      //     "undefined reference to `FOLDERID_Downloads'"
      // which #include <initguid.h> cures see:

@@ -17,7 +17,12 @@ message(STATUS "Installing python modules to ${Python_SITEARCH}")
 
 # See: https://github.com/actions/runner/issues/2508
 # See: https://www.mail-archive.com/ptxdist@pengutronix.de/msg24413.html
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
+  # GCC 16 with -Os emits a C4 string constructor reference absent from the MinGW import library.
+  set(valhalla_nb_options NOMINSIZE)
+endif()
 nanobind_add_module(_valhalla
+  ${valhalla_nb_options}
   NB_STATIC
   STABLE_ABI
   ${CMAKE_CURRENT_SOURCE_DIR}/src/_valhalla.cc
@@ -31,8 +36,17 @@ nanobind_add_module(_valhalla
   ${CMAKE_CURRENT_SOURCE_DIR}/src/midgard/utils/polyline.cc
   ${CMAKE_CURRENT_SOURCE_DIR}/src/mjolnir/util.cc)
 
+# The Python API includes these two header operations even in builds without the tile builder.
+if(NOT ENABLE_DATA_TOOLS)
+  target_sources(_valhalla PRIVATE ${VALHALLA_SOURCE_DIR}/src/mjolnir/tileset_build_id.cc)
+endif()
+
 # force abi3.so extension
 nanobind_extension_abi3(_valhalla)
+if(MINGW AND CMAKE_CROSSCOMPILING)
+  # Host Python can report the Linux .abi3 tag, which Windows importers do not search.
+  set_target_properties(_valhalla PROPERTIES SUFFIX ".pyd")
+endif()
 
 target_include_directories(_valhalla PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../shared)
 target_link_libraries(_valhalla PRIVATE
@@ -77,8 +91,9 @@ endif()
 # step prepends a "machine-generated" banner via an idempotent script.
 #
 # Skipped under ENABLE_SANITIZERS: nanobind_add_stub imports the compiled
-# module via a vanilla python3, which can't load an ASan-instrumented .so
-if (NOT ENABLE_SANITIZERS)
+# module via a vanilla python3, which can't load an ASan-instrumented .so.
+# Cross builds install the committed stubs since host Python cannot import the target module.
+if (NOT ENABLE_SANITIZERS AND NOT CMAKE_CROSSCOMPILING)
   function(valhalla_python_stub module rel_pyi)
     set(_pyi ${CMAKE_CURRENT_SOURCE_DIR}/${rel_pyi})
     nanobind_add_stub(${module}_stub

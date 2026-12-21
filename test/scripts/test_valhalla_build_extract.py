@@ -3,6 +3,7 @@ from io import BytesIO
 import json
 from math import ceil, floor
 import tarfile
+from tempfile import TemporaryDirectory
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -147,6 +148,49 @@ class TestBuildExtract(unittest.TestCase):
 
         gj_fp.unlink()
         gj_dir.rmdir()
+
+    def test_reproducible_extracts_from_loose_and_tar_tiles(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            tile = root / "tiles/0/003/196.gph"
+            tile.parent.mkdir(parents=True)
+            tile.write_bytes(bytes(128))
+            tile.with_name("197.gph").write_bytes(bytes(256))
+            epoch = 1797196859
+
+            def pack(source, name, timestamp):
+                target, traffic = root / f"{name}.tar", root / f"{name}-traffic.tar"
+                config = {"mjolnir": {"traffic_extract": str(traffic)}}
+                resolver = TileResolver(source)
+                paths = resolver.normalized_tile_paths
+                resolver.matched_paths = (paths if name == "second" else paths[::-1]) * 2
+                valhalla_build_extract.create_extracts(config, True, resolver, target, timestamp)
+                return target, traffic
+
+            for invalid in (-1, 1 << 33):
+                with self.assertRaises(ValueError):
+                    pack(root / "tiles", "invalid", invalid)
+                self.assertFalse((root / "invalid.tar").exists())
+            original = pack(root / "tiles", "original", None)
+            first = pack(root / "tiles", "first", epoch)
+            os.utime(tile, (42, 42))
+            tile.chmod(0o600)
+            second = pack(root / "tiles", "second", epoch)
+            repacked = pack(original[0], "repacked", epoch)
+            for a, b, c in zip(first, second, repacked):
+                self.assertEqual(a.read_bytes(), b.read_bytes())
+                self.assertEqual(a.read_bytes(), c.read_bytes())
+                with tarfile.open(a) as archive:
+                    index, first_tile, last_tile = archive.getmembers()
+                    self.assertEqual([m.mtime for m in archive], [epoch] * 3)
+                    self.assertEqual(index.offset_data, tarfile.BLOCKSIZE)
+                    self.assertEqual(
+                        list(struct.iter_unpack(INDEX_BIN_FORMAT, archive.extractfile(index).read())),
+                        [(first_tile.offset_data, 25568, first_tile.size),
+                         (last_tile.offset_data, 25576, last_tile.size)],
+                    )
+            with tarfile.open(first[0]) as archive:
+                self.assertEqual(archive.extractfile("0/003/196.gph").read(), tile.read_bytes())
 
     def test_create_extracts(self):
         config = {"mjolnir": {"tile_dir": str(TILE_PATH), "tile_extract": str(EXTRACT_PATH),

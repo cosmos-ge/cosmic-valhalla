@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "country": "GE",
+  "generation": "vake-fixture-v1",
+  "kind": "synthetic",
+  "valid_from": 1735689600,
+  "valid_until": 1893456000,
+  "coverage": [[[44.7475, 41.707], [44.7555, 41.707], [44.7555, 41.712], [44.7475, 41.712]]],
+  "exclusions": [],
+  "roads": [
+    {
+      "id": "feeder",
+      "name": {"ka": "შესასვლელი", "en": "Feeder"},
+      "shape": [[44.7485, 41.71], [44.75, 41.71]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["through"], "to": [{"road": "avenue", "lane": 1, "turn": "through", "rotation": 0}, {"road": "avenue", "lane": 2, "turn": "through", "rotation": 0}]}
+      ]
+    },
+    {
+      "id": "avenue",
+      "lane_edges_cm": [-525, -175, 175, 525],
+      "name": {"ka": "გამზირი", "en": "Avenue"},
+      "shape": [[44.75, 41.71], [44.75075, 41.71], [44.7515, 41.71], [44.751875, 41.71], [44.753, 41.71]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 50,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["left"], "to": [{"road": "north", "lane": 1, "turn": "left", "rotation": 270, "sign": {"ka": "ჩრდილოეთი", "en": "North", "bearing": 0}}], "change_right": [[0, 0.68]]},
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["through"], "to": [{"road": "loop", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "შემოვლითი", "en": "Bypass", "bearing": 90}}], "change_left": [[0, 0.68]], "change_right": [[0.1, 0.74]]},
+        {"kind": "bus", "access": ["bus", "taxi", "moped", "motorcycle"], "arrows": ["right"], "to": [{"road": "bus-turn", "lane": 1, "turn": "right", "rotation": 90, "sign": {"ka": "პარკი", "en": "Park", "bearing": 180}}], "change_left": [[0, 0.7]]}
+      ]
+    },
+    {
+      "id": "north",
+      "name": {"ka": "ჩრდილოეთი", "en": "North"},
+      "shape": [[44.753, 41.71], [44.753, 41.711]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "bus-turn",
+      "name": {"ka": "კავშირი", "en": "Connector"},
+      "shape": [[44.753, 41.71], [44.753, 41.709]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["through"], "to": [{"road": "park", "lane": 1, "turn": "through", "rotation": 0, "sign": {"ka": "პარკი", "en": "Park", "bearing": 180}}]}
+      ]
+    },
+    {
+      "id": "loop",
+      "name": {"ka": "შემოვლითი", "en": "Bypass"},
+      "shape": [[44.753, 41.71], [44.7545, 41.71]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["right"], "to": [{"road": "loop-south", "lane": 1, "turn": "right", "rotation": 90}]}
+      ]
+    },
+    {
+      "id": "loop-south",
+      "name": {"ka": "სამხრეთის ქუჩა", "en": "South Street"},
+      "shape": [[44.7545, 41.71], [44.7545, 41.709]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["right"], "to": [{"road": "return", "lane": 1, "turn": "right", "rotation": 90}]}
+      ]
+    },
+    {
+      "id": "return",
+      "name": {"ka": "პარკის შესახვევი", "en": "Park Lane"},
+      "shape": [[44.7545, 41.709], [44.753, 41.709]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": ["left"], "to": [{"road": "park", "lane": 1, "turn": "left", "rotation": 270, "sign": {"ka": "პარკი", "en": "Park", "bearing": 180}}]}
+      ]
+    },
+    {
+      "id": "park",
+      "name": {"ka": "პარკი", "en": "Park"},
+      "shape": [[44.753, 41.709], [44.753, 41.708]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "contra",
+      "name": {"ka": "შემხვედრი ავტობუსის ზოლი", "en": "Contraflow Bus Lane"},
+      "shape": [[44.753, 41.708], [44.75315, 41.709], [44.753, 41.709]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 0,
+      "lanes": [
+        {"kind": "contraflow_bus", "access": ["bus"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "flyover",
+      "name": {"ka": "ესტაკადა", "en": "Flyover"},
+      "shape": [[44.750375, 41.709], [44.750375, 41.711]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": 1,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": [], "to": []}
+      ]
+    },
+    {
+      "id": "underpass",
+      "name": {"ka": "გვირაბი", "en": "Underpass"},
+      "shape": [[44.750375, 41.711], [44.750375, 41.709]],
+      "type": "street",
+      "charge": "free",
+      "speed_kph": 40,
+      "surface": "paved",
+      "level": -1,
+      "lanes": [
+        {"kind": "general", "access": ["auto", "bus", "taxi", "truck", "motorcycle", "moped"], "arrows": [], "to": []}
+      ]
+    }
+  ]
+}

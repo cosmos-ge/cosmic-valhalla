@@ -16,6 +16,13 @@
 
 Valhalla is an open source routing engine and accompanying libraries for use with OpenStreetMap data. Valhalla also includes tools like time+distance matrix computation, isochrones, elevation sampling, map matching and tour optimization (Travelling Salesman).
 
+## Georgia lane routing
+
+The Georgia router uses surveyed lane connections, vehicle permissions, closures and signs for
+offline routes and reroutes. Try the synthetic Vake trip in the
+[version 1 guide](https://github.com/cosmos-ge/cosmic-valhalla/blob/327ea6599bc6fcafcd528f2a7adb4a005635af35/docs/georgia/README.md).
+Ordinary route requests continue to use this fork’s Valhalla actor.
+
 ## Build Status
 
 | Linux | macOS | Windows | Code Coverage | Timezone DB |
@@ -38,6 +45,10 @@ While we absolutely accept AI usage for Valhalla (and its related projects), we 
 Valhalla, and all of the projects under the Valhalla organization, use the [MIT License](https://github.com/valhalla/valhalla/blob/master/COPYING).  Avatar/logo by [Jordan](https://www.jaykaydraws.com/portfolio). 
 
 OpenStreetMap data in the `./test/data` is licensed under [ODbL](https://opendatacommons.org/licenses/odbl/) and [copyrighted](https://www.openstreetmap.org/copyright) by OSM contributors. Additional information on licenses and other requirements concerning the data sources most frequently used by Valhalla can be found in [the docs](https://valhalla.github.io/valhalla/contributing/data/data-sources/).
+
+The [Georgia boundary](https://github.com/cosmos-ge/cosmic-valhalla/blob/327ea6599bc6fcafcd528f2a7adb4a005635af35/src/georgia/georgia.inc)
+comes from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+and is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Overview
 
