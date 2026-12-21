@@ -10,11 +10,12 @@ void components(size_t size,
                 const Neighbours& neighbours,
                 const Tick& tick,
                 const Emit& emit,
-                size_t minimum = 0) {
-  std::vector<uint8_t> seen(size);
-  std::vector<Id> order;
+                size_t minimum = 0,
+                std::pmr::memory_resource* memory = std::pmr::get_default_resource()) {
+  std::pmr::vector<uint8_t> seen(size, memory);
+  std::pmr::vector<Id> order(memory);
   order.reserve(size);
-  std::vector<std::pair<Id, bool>> stack;
+  std::pmr::vector<std::pair<Id, bool>> stack(memory);
   for (Id root = 0; root < size; ++root) {
     if (seen[root])
       continue;
@@ -39,7 +40,7 @@ void components(size_t size,
     }
   }
 
-  std::vector<Id> group;
+  std::pmr::vector<Id> group(memory);
   while (order.size() > minimum) {
     tick();
     auto root = order.back();

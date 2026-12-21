@@ -305,6 +305,51 @@ bool open_at(const Graph& g,
   return s.move == none || !closed(g.moves[s.move].closed, p.mode, turn, turn_end, horizon != 0);
 }
 
+// Find the last reopening and the start of a ban that covers the rest of the trip.
+void constrain_access(const Graph& g,
+                      const Query& q,
+                      const Step& s,
+                      int64_t horizon,
+                      AccessWindow& window) {
+  const auto start = q.departure * 1000;
+  auto restrict = [&](const Calendar& calendar, int64_t offset, int64_t duration) {
+    if (calendar.empty())
+      return;
+    const auto mode = q.policy.mode;
+    auto end = start + horizon;
+    if (!closed(calendar, mode, start, end, false))
+      return;
+    auto last = [&](bool blocked) {
+      auto low = start, high = end;
+      while (high - low > 1) {
+        auto mid = low + (high - low) / 2;
+        if (closed(calendar, mode, mid, end, blocked) == blocked)
+          high = mid;
+        else
+          low = mid;
+      }
+      return high;
+    };
+    if (closed(calendar, mode, end - 1, end, false)) {
+      if (closed(calendar, mode, start, end, true)) {
+        window.deadline = 0;
+        return;
+      }
+      end = last(true);
+      window.deadline = std::min(window.deadline, end - start - duration + 1);
+      if (!closed(calendar, mode, start, end, false))
+        return;
+    }
+    window.last_opening = std::max(window.last_opening, last(false) - start - offset);
+  };
+  const auto occupancy = std::max<int64_t>(1, s.time);
+  restrict(g.roads[s.road].closed, 0, occupancy);
+  for (Id i = std::min(s.entry, s.exit); i <= std::max(s.entry, s.exit); ++i)
+    restrict(g.lanes[i].closed, 0, occupancy);
+  if (s.move != none)
+    restrict(g.moves[s.move].closed, s.travel, s.time + (s.time == s.travel));
+}
+
 // At least one traveller occupies the section until its earliest possible reserved finish.
 int64_t required_entry(const Graph& g,
                        const Query& q,
@@ -354,8 +399,9 @@ int64_t required_entry(const Graph& g,
 }
 
 // Bound elapsed time by lane visits, allowing a partial start on each leg.
-int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget) {
+int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget, bool reserved) {
   int64_t total = 0, longest = 0;
+  uint32_t shortest = none;
   auto delay = q.policy.delays.begin();
   for (Id id = 0; id < g.roads.size(); ++id) {
     if (id % 128 == 0)
@@ -373,14 +419,44 @@ int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget) {
       travel += int64_t(delay->second) * 1000;
       ++delay;
     }
+    if (reserved && q.policy.traffic) {
+      Step section{};
+      section.road = id;
+      section.end = road.length();
+      travel += q.policy.traffic->impact(section, q.policy.mode).penalty;
+    }
+    // Each representative lane can travel with any subset of the other lanes.
     int64_t width = road.limit - road.first;
-    total += width * (travel + signal);
+    int64_t visits = q.possible_lanes.empty() ? width : width << (width - 1);
+    total += visits * (travel + signal);
     longest = std::max(longest, travel + signal);
+    shortest = std::min(shortest, road.length());
   }
-  auto limit = int64_t(max_steps) * longest;
-  if (q.possible_lanes.empty() && !q.origin_margin)
-    limit = std::min(limit, (total + longest) * int64_t(q.locations.size() - 1));
-  return limit + 1;
+  // Until the GPS margin clears, revisiting a lane can restore a missed change window.
+  const int64_t prefix = 1 + (q.origin_margin + shortest - 1) / shortest;
+  const auto legs = int64_t(q.locations.size() - 1);
+  const auto limit = int64_t(max_steps) * longest;
+  return std::min(limit, (std::min(total, limit) + prefix * longest) * legs) + 1;
+}
+
+// A ban spanning the last permissible reopening leaves only the earlier arrival window.
+int64_t destination_horizon(const Graph& g, const Query& q, int64_t cutoff, int64_t horizon) {
+  const auto& end = q.locations.back();
+  if (cutoff >= horizon || end.opposite != none)
+    return horizon;
+  const auto& rules = g.roads[end.road].closed;
+  const auto at = q.departure * 1000;
+  if (!closed(rules, q.policy.mode, at + cutoff, at + cutoff + 1, false))
+    return horizon;
+  int64_t low = 0, high = cutoff;
+  while (low < high) {
+    auto mid = (low + high) / 2;
+    if (closed(rules, q.policy.mode, at + mid, at + cutoff + 1, true))
+      high = mid;
+    else
+      low = mid + 1;
+  }
+  return low + 1;
 }
 
 // Every arrival window includes at least the unavoidable reserve on the first road.

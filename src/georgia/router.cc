@@ -52,6 +52,13 @@ std::string
 Router::route(std::string_view request, Permissions permissions, const Interrupt& interrupt) {
   Budget budget{Clock::now(), interrupt};
   impl_->stats = {};
+  struct RecordPeak {
+    const SearchMemory& memory;
+    Stats& stats;
+    ~RecordPeak() {
+      stats.peak_scratch_bytes = memory.peak();
+    }
+  } record{budget.memory, impl_->stats};
   const auto& g = *impl_->graph;
   auto q = parse(g, request, permissions, budget, impl_->traffic);
   auto plan = impl_->tree.solve(g, q, budget, impl_->stats);

@@ -396,13 +396,10 @@ Position snap(const Graph& g, const Fix& fix, const Policy& policy, const Budget
   g.check_point(fix.point);
   const auto mode = policy.mode;
   double scale = lon_scale(fix.point.lat_e6);
-  Position best;
   const auto uncertainty = 2000 * fix.accuracy;
   const bool riding = mode != Mode::Pedestrian && mode != Mode::Hiking;
-  double best_distance = 0, best_across = 0, best_axis = 0;
-  double best_score = std::numeric_limits<double>::infinity();
   // An outer lane can be closer to the axis of a parallel street, even with a bearing.
-  auto plausible = [&](const Road& road, double score, double physical) {
+  auto plausible = [&](const Road& road, double score, double physical, double best_score) {
     return score <= best_score + uncertainty ||
            (riding && physical <= 1000 * fix.accuracy + (g.lanes[road.first].measured()
                                                              ? 150
@@ -413,101 +410,122 @@ Position snap(const Graph& g, const Fix& fix, const Policy& policy, const Budget
     double physical;
     Position position;
   };
-  std::vector<Candidate> near;
-  uint32_t count = 0;
+  struct Match {
+    Position position;
+    double score = std::numeric_limits<double>::infinity();
+    double distance = 0, across = 0, axis = 0;
+  };
   // Allow for half a sampling interval plus one unit of rounding.
   constexpr auto padding = cell_width / 4 + 1;
   const int32_t rx = padding + int32_t(std::ceil(max_snap / (mm_per_e6 * scale)));
   const int32_t ry = padding + int32_t(std::ceil(max_snap / mm_per_e6));
-  for (auto x = (fix.point.lon_e6 - rx) / cell_width; x <= (fix.point.lon_e6 + rx) / cell_width;
-       ++x) {
-    for (auto y = (fix.point.lat_e6 - ry) / cell_width; y <= (fix.point.lat_e6 + ry) / cell_width;
-         ++y) {
-      auto found = g.cells.find(cell(x, y));
-      if (found == g.cells.end())
-        continue;
-      for (auto [id, i] : found->second) {
-        if (++count % 128 == 0)
-          budget.check();
-        if (count > 50000)
-          throw Error("search_limit");
-        const auto& r = g.roads[id];
-        if (fix.level && *fix.level != r.level && *fix.level != r.end_level)
+  auto scan = [&](const auto& emit) {
+    Match current;
+    uint32_t count = 0;
+    for (auto x = (fix.point.lon_e6 - rx) / cell_width; x <= (fix.point.lon_e6 + rx) / cell_width;
+         ++x) {
+      for (auto y = (fix.point.lat_e6 - ry) / cell_width; y <= (fix.point.lat_e6 + ry) / cell_width;
+           ++y) {
+        auto found = g.cells.find(cell(x, y));
+        if (found == g.cells.end())
           continue;
-        auto a = g.points[i - 1], b = g.points[i];
-        double vx = (b.lon_e6 - a.lon_e6) * scale, vy = b.lat_e6 - a.lat_e6;
-        double wx = (fix.point.lon_e6 - a.lon_e6) * scale, wy = fix.point.lat_e6 - a.lat_e6;
-        double t = std::clamp((vx * wx + vy * wy) / (vx * vx + vy * vy), 0., 1.);
-        auto ex = wx - vx * t, ey = wy - vy * t;
-        if (std::abs(ex) * mm_per_e6 > max_snap || std::abs(ey) * mm_per_e6 > max_snap)
-          continue;
-        const auto axis = mm_per_e6 * std::hypot(ex, ey);
-        if (axis > max_snap || !snaps_to(r, mode))
-          continue;
-        double across = 0, d = axis;
-        if (g.lanes[r.first].measured()) {
-          // Retain the longitudinal overshoot. A wide road cannot extend past a junction.
-          const auto k = mm_per_e6 / std::hypot(vx, vy);
-          across = (vy * ex - vx * ey) * k;
-          auto along = (vx * ex + vy * ey) * k;
-          if ((t == 0 || t == 1) && std::abs(along) > 1e-6)
-            corner(g, r, t == 0 ? i - 1 : i, t == 0, vx, vy, ex, ey, scale, along, across);
-          const auto left = g.lanes[r.first].left_cm * 10.;
-          const auto right = g.lanes[r.limit - 1].right_cm * 10.;
-          d = std::hypot(along, across - std::clamp(across, left, right));
-        }
-        if (fix.heading && !plausible(r, d, d))
-          continue;
-        const auto physical = d;
-        if (fix.heading) {
-          double delta = std::abs(std::remainder(bearing(a, b) - *fix.heading, 360.));
-          if (delta > 45) {
-            // A reversed copy can establish shared width, never travel direction.
-            if (fix.reroute && d > fix.accuracy * 1000 + 4000)
-              near.push_back({std::numeric_limits<double>::infinity(),
-                              std::numeric_limits<double>::infinity(), Position{id}});
+        for (auto [id, i] : found->second) {
+          if (++count % 128 == 0)
+            budget.check();
+          const auto& r = g.roads[id];
+          if (fix.level && *fix.level != r.level && *fix.level != r.end_level)
             continue;
+          auto a = g.points[i - 1], b = g.points[i];
+          double vx = (b.lon_e6 - a.lon_e6) * scale, vy = b.lat_e6 - a.lat_e6;
+          double wx = (fix.point.lon_e6 - a.lon_e6) * scale, wy = fix.point.lat_e6 - a.lat_e6;
+          double t = std::clamp((vx * wx + vy * wy) / (vx * vx + vy * vy), 0., 1.);
+          auto ex = wx - vx * t, ey = wy - vy * t;
+          if (std::abs(ex) * mm_per_e6 > max_snap || std::abs(ey) * mm_per_e6 > max_snap)
+            continue;
+          const auto axis = mm_per_e6 * std::hypot(ex, ey);
+          if (axis > max_snap || !snaps_to(r, mode))
+            continue;
+          double across = 0, d = axis;
+          if (g.lanes[r.first].measured()) {
+            // Retain the longitudinal overshoot. A wide road cannot extend past a junction.
+            const auto k = mm_per_e6 / std::hypot(vx, vy);
+            across = (vy * ex - vx * ey) * k;
+            auto along = (vx * ex + vy * ey) * k;
+            if ((t == 0 || t == 1) && std::abs(along) > 1e-6)
+              corner(g, r, t == 0 ? i - 1 : i, t == 0, vx, vy, ex, ey, scale, along, across);
+            const auto left = g.lanes[r.first].left_cm * 10.;
+            const auto right = g.lanes[r.limit - 1].right_cm * 10.;
+            d = std::hypot(along, across - std::clamp(across, left, right));
           }
-          d += std::max(0., delta - fix.heading_accuracy) * 200;
-        }
-        uint32_t start = g.offsets[i - 1];
-        uint32_t offset = start + uint32_t(std::lround(t * (g.offsets[i] - start)));
-        if (d < best_score || (d == best_score && axis < best_axis)) {
-          if (best.road != none)
-            near.push_back({best_score, best_distance, best});
-          best_distance = physical;
-          best_score = d;
-          best_across = across;
-          best_axis = axis;
-          best = {id, offset};
-        } else if (id != best.road || offset != best.offset) {
-          near.push_back({d, physical, Position{id, offset}});
+          if (fix.heading && !plausible(r, d, d, current.score))
+            continue;
+          const auto physical = d;
+          if (fix.heading) {
+            double delta = std::abs(std::remainder(bearing(a, b) - *fix.heading, 360.));
+            if (delta > 45) {
+              // A reversed copy can establish shared width, never travel direction.
+              if (fix.reroute && d > fix.accuracy * 1000 + 4000)
+                emit(Candidate{std::numeric_limits<double>::infinity(),
+                               std::numeric_limits<double>::infinity(), Position{id}});
+              continue;
+            }
+            d += std::max(0., delta - fix.heading_accuracy) * 200;
+          }
+          uint32_t start = g.offsets[i - 1];
+          uint32_t offset = start + uint32_t(std::lround(t * (g.offsets[i] - start)));
+          if (d < current.score || (d == current.score && axis < current.axis)) {
+            if (current.position.road != none)
+              emit(Candidate{current.score, current.distance, current.position});
+            current = {{id, offset}, d, physical, across, axis};
+          } else if (id != current.position.road || offset != current.position.offset) {
+            emit(Candidate{d, physical, Position{id, offset}});
+          }
         }
       }
     }
-  }
+    return current;
+  };
+  // Dense cells can be replayed without truncating the ambiguity or shared-axis checks.
+  constexpr size_t cache_size = 256;
+  std::vector<Candidate> near;
+  bool replay = false;
+  auto match = scan([&](Candidate c) {
+    if (near.size() < cache_size)
+      near.push_back(c);
+    else
+      replay = true;
+  });
+  auto& best = match.position;
+  auto candidates = [&](const auto& check) {
+    if (replay)
+      scan(check);
+    else
+      for (const auto& c : near)
+        check(c);
+  };
   if (best.road == none || !covered(g, fix.point, at(g.roads[best.road], best.offset)))
     throw Error("unsnappable");
   const auto& road = g.roads[best.road];
   // Find the reversed shape before classifying its neighbouring segments.
   size_t examined = 0;
   Id twin = none;
-  for (const auto& [score, physical, candidate] : near) {
+  candidates([&](const Candidate& c) {
+    const auto& [score, physical, candidate] = c;
     if (++examined % 128 == 0)
       budget.check();
     if (candidate.road == best.road ||
-        (fix.heading && score > best_score + uncertainty && std::isfinite(score)))
-      continue;
+        (fix.heading && score > match.score + uncertainty && std::isfinite(score)))
+      return;
     if (twin == none && opposite(road, g.roads[candidate.road]))
       twin = candidate.road;
     if (twin == candidate.road && std::isfinite(score))
       best.opposite = twin;
-  }
+  });
   // A shared axis can be a full carriageway away from the outer lane.
   const auto width = (twin == none ? 2000u : 3500u) * (road.limit - road.first);
   const bool measured = g.lanes[road.first].measured();
   const double allowance = measured ? 150 : std::max(4000u, width);
-  if (fix.reroute && best_distance > fix.accuracy * 1000 + allowance)
+  if (fix.reroute && match.distance > fix.accuracy * 1000 + allowance)
     throw Error("unsnappable");
   // A count can confirm the best mid-block strip, never change the winning road.
   if (fix.lane_count && fix.lane_count != road.limit - road.first)
@@ -518,9 +536,9 @@ Position snap(const Graph& g, const Fix& fix, const Policy& policy, const Budget
            std::min(p.offset, r.length() - p.offset) > uncertainty;
   };
   bool confirmed = false;
-  if (fix.lane_count && fix.heading && best_score <= 150 && interior(best)) {
+  if (fix.lane_count && fix.heading && match.score <= 150 && interior(best)) {
     const auto& lane = g.lanes[road.first + fix.lane - 1];
-    confirmed = best_across >= lane.left_cm * 10 && best_across <= lane.right_cm * 10;
+    confirmed = match.across >= lane.left_cm * 10 && match.across <= lane.right_cm * 10;
   }
   auto follows = [&](const Position& a, const Position& b) {
     bool forward = continuation(g, a, b, mode);
@@ -537,33 +555,34 @@ Position snap(const Graph& g, const Fix& fix, const Policy& policy, const Budget
     return !beside_road(g.roads[b.road], b.offset, fix, scale) ||
            plain_join(g, before.road, after.road, policy, fix.lane);
   };
-  for (const auto& [score, physical, candidate] : near) {
+  candidates([&](const Candidate& c) {
+    const auto& [score, physical, candidate] = c;
     if (++examined % 128 == 0)
       budget.check();
-    if (!plausible(g.roads[candidate.road], score, physical) ||
-        (score > best_score + uncertainty &&
+    if (!plausible(g.roads[candidate.road], score, physical, match.score) ||
+        (score > match.score + uncertainty &&
          !beside_road(g.roads[candidate.road], candidate.offset, fix, scale)))
-      continue;
+      return;
     const auto& other = g.roads[candidate.road];
     if (confirmed && physical > 150 && other.limit - other.first != fix.lane_count &&
         interior(candidate))
-      continue;
+      return;
     if (candidate.road == best.road && same_stretch(road, best.offset, candidate.offset))
-      continue;
+      return;
     if (candidate.road == best.opposite &&
         same_stretch(road, best.offset, road.length() - candidate.offset))
-      continue;
+      return;
     if (candidate.road != best.road && candidate.road != best.opposite &&
         (follows(best, candidate) ||
          (best.opposite != none && follows({best.opposite, road.length() - best.offset}, candidate))))
-      continue;
+      return;
     throw Error("ambiguous_location");
-  }
+  });
   if ((fix.reroute || fix.lane) && measured && best.opposite == none) {
     // A fix can contradict a lane report. It cannot grant permission or prove occupancy.
     auto fits = [&](const Lane& lane) {
-      return best_across + fix.accuracy * 1000 + allowance >= lane.left_cm * 10 &&
-             best_across - fix.accuracy * 1000 - allowance <= lane.right_cm * 10;
+      return match.across + fix.accuracy * 1000 + allowance >= lane.left_cm * 10 &&
+             match.across - fix.accuracy * 1000 - allowance <= lane.right_cm * 10;
     };
     if (fix.lane && !fits(g.lanes[g.lane(best.road, fix.lane)]))
       throw Error("ambiguous_location");

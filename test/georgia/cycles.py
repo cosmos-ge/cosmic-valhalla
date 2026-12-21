@@ -15,31 +15,39 @@ MODES = ["auto", "pedestrian", "bicycle"]
 SOFT = {"pedestrian", "bicycle", "hiking"}
 
 
-def grid(rng, n=3, keep=0.8):
-    def pt(x, y):
-        return [round(44.74 + x * 0.001, 6), round(41.73 + y * 0.001, 6)]
-
+def streets(rng, n, keep):
     edges = []
     for x in range(n):
         for y in range(n):
             for dx, dy in [(1, 0), (0, 1), (-1, 0), (0, -1)]:
                 if 0 <= x + dx < n and 0 <= y + dy < n and rng.random() < keep:
                     edges.append(((x, y), (x + dx, y + dy)))
+    return edges
+
+
+def exits(edges, u, v):
+    dx, dy = v[0] - u[0], v[1] - u[1]
+    for j, (a, b) in enumerate(edges):
+        if a != v:
+            continue
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        cross, dot = dx * ey - dy * ex, dx * ex + dy * ey
+        yield j, "through" if dot > 0 else "uturn" if dot < 0 else "left" if cross > 0 else "right"
+
+
+def grid(rng, n=3, keep=0.8):
+    def pt(x, y):
+        return [round(44.74 + x * 0.001, 6), round(41.73 + y * 0.001, 6)]
+
+    edges = streets(rng, n, keep)
     names = {e: f"r{i}" for i, e in enumerate(edges)}
     roads = []
     for u, v in edges:
         links = []
-        d1 = (v[0] - u[0], v[1] - u[1])
-        for a, b in edges:
-            if a != v:
-                continue
-            d2 = (b[0] - a[0], b[1] - a[1])
-            cross = d1[0] * d2[1] - d1[1] * d2[0]
-            dot = d1[0] * d2[0] + d1[1] * d2[1]
-            kind = "through" if dot > 0 else "uturn" if dot < 0 else "left" if cross > 0 else "right"
+        for j, kind in exits(edges, u, v):
             if rng.random() < (0.5 if kind == "uturn" else 0.85):
                 links.append(
-                    turn(names[(a, b)], kind, delay_s=rng.choice([0, 0, 7, 29, 60]), **calendar(rng))
+                    turn(names[edges[j]], kind, delay_s=rng.choice([0, 0, 7, 29, 60]), **calendar(rng))
                 )
         flags = ["protected"] + (["uncontrolled"] if rng.random() < 0.3 else [])
         roads.append(

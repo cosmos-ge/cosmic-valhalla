@@ -34,12 +34,54 @@ bool open_at(const Graph& g,
              int64_t arrival,
              int64_t horizon = 0,
              int64_t reserve = 0);
+struct AccessWindow {
+  int64_t last_opening = 0;
+  int64_t deadline = std::numeric_limits<int64_t>::max();
+};
+void constrain_access(const Graph& g,
+                      const Query& q,
+                      const Step& s,
+                      int64_t horizon,
+                      AccessWindow& window);
 int64_t required_entry(const Graph& g,
                        const Query& q,
                        const Step& s,
                        int64_t earliest_finish,
                        int64_t reserve);
-int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget);
+int64_t trip_bound(const Graph& g, const Query& q, const Budget& budget, bool reserved = false);
+int64_t destination_horizon(const Graph& g, const Query& q, int64_t cutoff, int64_t horizon);
 bool destination_conflict(const Graph& g, const Query& q, const Budget& budget, int64_t horizon);
+
+template <class Emit> void directions(const Graph& g, const Position& pos, const Emit& emit) {
+  emit(Position{pos.road, pos.offset, pos.lane});
+  if (pos.opposite != none)
+    emit(Position{pos.opposite, g.roads[pos.road].length() - pos.offset});
+}
+
+template <class Emit>
+void expand(const Graph& g,
+            const Policy& policy,
+            const Position& start,
+            const Position& end,
+            uint32_t margin,
+            const Emit& emit) {
+  auto& r = g.roads[start.road];
+  for (Id entry = r.first; entry < r.limit; ++entry) {
+    if (start.lane != none && start.lane != entry)
+      continue;
+    for (Id exit = r.first; exit < r.limit; ++exit) {
+      if ((start.road == end.road || start.road == end.opposite) &&
+          (end.lane == none || end.lane == exit)) {
+        auto offset = start.road == end.road ? end.offset : r.length() - end.offset;
+        if (auto s = evaluate(g, policy, entry, exit, start.offset, offset, none, margin))
+          emit(*s);
+      }
+      for (Id m : g.lanes[exit].outgoing) {
+        if (auto s = evaluate(g, policy, entry, exit, start.offset, r.length(), m, margin))
+          emit(*s);
+      }
+    }
+  }
+}
 } // namespace valhalla::georgia::detail
 #endif

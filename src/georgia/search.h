@@ -21,9 +21,8 @@ private:
     Cost weight;
     Id move, exit;
     uint32_t epoch;
-    bool settled;
+    Id slot = none;
   };
-  using Key = std::tuple<Cost, Cost, Id>;
   void update(const Graph& g, const Step& s, Cost weight);
   void reanchor(const Graph& g, Id origin, const Budget& budget);
   void initialize(const Graph& g, const Query& q);
@@ -33,10 +32,11 @@ private:
   std::vector<Label> labels_;
   uint32_t epoch_ = 0;
   Id anchor_ = none;
-  std::vector<Key> queue_;
+  LaneQueue queue_;
   Position goal_;
   std::optional<Policy> profile_;
   bool traffic_conflict_ = false;
+  bool used_live_ = false;
 };
 } // namespace valhalla::georgia::detail
 #endif

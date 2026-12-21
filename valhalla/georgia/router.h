@@ -49,6 +49,8 @@ struct Stats {
   bool indexed = false;
   bool overlay = false;
   bool repaired = false;
+  // Peak simultaneous search scratch, excluding the graph, worker caches and result.
+  uint32_t peak_scratch_bytes = 0;
 };
 
 using Interrupt = std::function<void()>;

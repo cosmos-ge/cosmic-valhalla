@@ -7,6 +7,8 @@
 namespace valhalla::georgia::detail {
 namespace {
 constexpr int64_t unreached = std::numeric_limits<int64_t>::max();
+constexpr size_t max_arcs = 6'000'000;
+constexpr size_t max_degree = 4096;
 using Key = std::pair<Cost, Id>;
 
 // Overlap the independent reads of scattered arcs, labels and geometry on large surveys.
@@ -56,8 +58,12 @@ public:
       auto now = priority(id);
       if (score < now && !order.empty() && now > order.top().first)
         order.emplace(now, id);
-      else
+      else if (fits(id))
         contract(id);
+      else {
+        order.emplace(now, id);
+        break;
+      }
     }
     h.core.resize(vertices.size(), none);
     std::vector<Id> residual;
@@ -110,8 +116,34 @@ private:
     return (in * out - in - out) * 4 + v.depth * 3;
   }
 
+  // Each half of a simple path has at most one arc per lane. The meeting test doubles both.
+  int64_t max_weight() const {
+    return unreached / (8 * int64_t(vertices.size()) + 8);
+  }
+
+  // A contraction is optional. Leave the remaining lanes connected if its shortcuts might not fit.
+  bool fits(Id id) const {
+    const auto& via = vertices[id];
+    if (via.in.size() * via.out.size() > max_arcs - h.arcs.size())
+      return false;
+    int64_t longest = 0;
+    for (Id i : via.in) {
+      const auto& left = h.arcs[i];
+      if (vertices[left.from].out.size() + via.out.size() > max_degree)
+        return false;
+      longest = std::max(longest, left.weight.ms);
+    }
+    for (Id i : via.out) {
+      const auto& right = h.arcs[i];
+      if (vertices[right.to].in.size() + via.in.size() > max_degree ||
+          longest + right.weight.ms > max_weight())
+        return false;
+    }
+    return true;
+  }
+
   void insert(const Arc& arc) {
-    if (arc.weight.ms > unreached / (8 * max_visits + 8))
+    if (arc.weight.ms > max_weight())
       throw Error("index_limit");
     if (arc.from == arc.to)
       return;
@@ -127,7 +159,7 @@ private:
       }
     }
     auto& in = vertices[arc.to].in;
-    if (h.arcs.size() >= 6000000 || out.size() >= 4096 || in.size() >= 4096)
+    if (h.arcs.size() >= max_arcs || out.size() >= max_degree || in.size() >= max_degree)
       throw Error("index_limit");
     out.push_back(h.arcs.size());
     in.push_back(h.arcs.size());
@@ -232,38 +264,20 @@ bool IndexedSearch::Search::try_visit(size_t capacity,
   auto& label = labels[lane];
   if (label.epoch == epoch && label.weight <= cost)
     return true;
-  if (queue.size() >= capacity)
+  Id slot = label.epoch == epoch ? label.slot : none;
+  if (slot == none && queue.size() >= capacity)
     return false;
-  label = {cost, arc, seed, epoch};
-  queue.emplace_back(cost + bound, -cost, lane);
-  std::push_heap(queue.begin(), queue.end(), std::greater<Rank>());
+  label = {cost, arc, seed, epoch, slot};
+  queue.improve(labels, lane, cost + bound);
   return true;
-}
-
-IndexedSearch::Search::Rank IndexedSearch::Search::pop() {
-  std::pop_heap(queue.begin(), queue.end(), std::greater<Rank>());
-  auto next = queue.back();
-  queue.pop_back();
-  return next;
-}
-
-void IndexedSearch::Visits::count() {
-  if (++stats.settled > max_visits)
-    throw Error("search_limit");
-  if (stats.settled % 64 == 0)
-    budget.check();
 }
 
 void IndexedSearch::approach(Search& side, bool backward, Solution& answer, Visits& visits) {
   const auto& h = *index_;
   while (!side.queue.empty()) {
-    const auto [cost, negative, id] = side.pop();
+    const auto [cost, negative, order, id] = side.pop();
     if (cost >= answer.weight)
       break;
-    if (side.labels[id].weight != cost) {
-      visits.discard();
-      continue;
-    }
     visits.count();
     if (!backward) {
       const auto& suffix = reverse_.labels[id];
@@ -294,15 +308,28 @@ void IndexedSearch::advance_tree(const Graph& g, Visits& visits) {
   const auto& h = *index_;
   auto& stats = visits.stats;
   const auto now = Clock::now();
-  if (visits.budget.deadline - now < milliseconds(10) || h.roads.size() >= max_visits / 3)
+  if (visits.budget.deadline - now < milliseconds(10))
     return;
-  // Stale labels can accumulate across calls. Saturating optional work must never
-  // discard a solved route or restart the same partial sweep at every fix.
+  auto pause = [&] {
+    return stats.maintenance >= 4096 ||
+           (stats.maintenance % 32 == 0 && Clock::now() - now >= milliseconds(1));
+  };
+  // A failed optional sweep cannot invalidate a route or restart on every fix.
   auto abandon = [&] {
     staging_ = {};
     sweep_ = Sweep::Abandoned;
   };
   if (sweep_ == Sweep::Idle) {
+    // First-touching a large label array also belongs to the maintenance slice.
+    staging_.labels.reserve(h.roads.size());
+    while (staging_.labels.size() < h.roads.size()) {
+      if (pause())
+        return;
+      if (stats.maintenance % 32 == 0)
+        visits.budget.check();
+      ++stats.maintenance;
+      staging_.labels.resize(std::min(h.roads.size(), staging_.labels.size() + 64));
+    }
     staging_.begin(h.roads.size());
     for (Id i = 0; i < ends_.size(); ++i)
       if (!staging_.try_visit(staging_limit_, ends_[i].entry, cost_of(g, ends_[i]), none, i))
@@ -311,15 +338,12 @@ void IndexedSearch::advance_tree(const Graph& g, Visits& visits) {
     sweep_ = Sweep::Warming;
   }
   while (!staging_.queue.empty() || remaining_) {
-    if (stats.maintenance >= 4096 || stats.settled >= max_visits ||
-        (stats.maintenance % 32 == 0 && Clock::now() - now >= milliseconds(1)))
+    if (pause())
       return;
     visits.count();
     ++stats.maintenance;
     if (!staging_.queue.empty()) {
-      const auto [cost, negative, id] = staging_.pop();
-      if (staging_.labels[id].weight != cost)
-        continue;
+      const auto [cost, negative, order, id] = staging_.pop();
       if (h.core[id] != none) {
         for (const auto& link : h.neighbours(h.core[id], true))
           if (!staging_.try_visit(staging_limit_, link.next, cost + link.weight, link.arc))
@@ -388,32 +412,28 @@ void IndexedSearch::connect(Solution& answer, Visits& visits) {
 
   // Opposite potentials cancel at the meeting lane. Doubling costs avoids rounding half-ms.
   auto seed = [&](Search& side, bool backward) {
-    side.queue.clear();
+    // The upward search may have stopped at an incumbent before exhausting the queue.
+    side.queue.reset(side.labels, visits.budget);
     for (Id id : side.boundary) {
       if (!(side.queue.size() % 128))
         visits.budget.check();
       auto cost = side.labels[id].weight;
       auto p = potential(id);
-      side.queue.emplace_back(cost + cost + (backward ? -p : p), -cost, id);
+      side.queue.improve(side.labels, id, cost + cost + (backward ? -p : p));
     }
-    std::make_heap(side.queue.begin(), side.queue.end(), std::greater<Search::Rank>());
   };
   seed(forward_, false);
   seed(reverse_, true);
   bool backward = false;
   while (!forward_.queue.empty() && !reverse_.queue.empty()) {
-    const auto left = std::get<0>(forward_.queue.front());
-    const auto right = std::get<0>(reverse_.queue.front());
+    const auto left = forward_.queue.minimum();
+    const auto right = reverse_.queue.minimum();
     if (answer.weight != unreached && left + right >= answer.weight + answer.weight)
       break;
     backward = left == right ? !backward : right < left;
     auto& side = backward ? reverse_ : forward_;
     const auto& other = backward ? forward_ : reverse_;
-    const auto [key, negative, id] = side.pop();
-    if (side.labels[id].weight != -negative) {
-      visits.discard();
-      continue;
-    }
+    const auto [key, negative, order, id] = side.pop();
     visits.count();
     auto candidates = h.neighbours(h.core[id], backward);
     for (const auto& link : candidates) {
@@ -521,7 +541,7 @@ Plan Origins::recover(Id id, const Budget& budget) const {
   Plan result;
   while (id != none) {
     if (result.steps.size() >= max_steps)
-      throw Error("route_limit");
+      throw IndexedPathLimit{};
     if (result.steps.size() % 128 == 0)
       budget.check();
     const auto& via = prefixes[id];
@@ -550,7 +570,7 @@ Plan IndexedSearch::reconstruct(const Graph& g,
     Id arc = forward_.labels[cursor].arc;
     stack.push_back(arc);
     if (stack.size() > max_steps)
-      throw Error("route_limit");
+      throw IndexedPathLimit{};
     cursor = h.arcs[arc].from;
   }
   Id seed = forward_.labels[cursor].seed;
@@ -569,7 +589,7 @@ Plan IndexedSearch::reconstruct(const Graph& g,
     stack.pop_back();
     const auto& arc = h.arcs[id];
     if (result.steps.size() + stack.size() >= max_steps)
-      throw Error("route_limit");
+      throw IndexedPathLimit{};
     if (arc.right != none) {
       prefetch(&h.arcs[arc.left]);
       prefetch(&h.arcs[arc.right]);
@@ -591,7 +611,7 @@ Plan IndexedSearch::reconstruct(const Graph& g,
     remaining = remaining - arc.weight;
   }
   if (result.steps.size() >= max_steps)
-    throw Error("route_limit");
+    throw IndexedPathLimit{};
   const auto& last = ends_[reverse_.labels[cursor].seed];
   if (cost_of(g, last) != remaining || entry != last.entry)
     throw Error("invalid_plan");

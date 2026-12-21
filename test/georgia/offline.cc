@@ -42,10 +42,32 @@ void closed_exit(const std::string& survey) {
     router.route(start + R"(,"blocked":[{"road":"bus-turn"}]})", grant);
     check(false);
   } catch (const Error& error) { check(std::string_view(error.what()) == "no_route"); }
-  check(router.stats().repaired);
+  check(router.stats().repaired && router.stats().peak_scratch_bytes > 0);
   // The only two reachable states are the start and the closed exit.
   check(router.stats().settled <= visits + 2);
   check(router.route(clear, grant) == expected);
+}
+
+void equal_estimates() {
+  using namespace valhalla::georgia::detail;
+  struct Label {
+    Cost weight;
+    Id slot = none;
+  };
+  std::array<Label, 3> labels;
+  LaneQueue heap;
+  const Cost estimate{100, order_limit};
+  for (Id i = 0; i < labels.size(); ++i) {
+    labels[i].weight = {10, 3 - i};
+    heap.improve(labels, i, estimate);
+  }
+  labels[0].weight = {10, 0};
+  heap.improve(labels, 0, estimate);
+  for (Id id : {1u, 2u, 0u}) {
+    check(std::get<3>(heap.pop(labels)) == id);
+    check(labels[id].slot == none);
+  }
+  check(heap.empty());
 }
 
 void saturated_sweep(const std::string& survey) {
@@ -60,6 +82,19 @@ void saturated_sweep(const std::string& survey) {
             R"("reroute":true,"locations":[{"road":"feeder","along":0.1},{"road":"park","along":1}]})",
             {true, false}, budget);
   Tree tree;
+  auto via = q;
+  auto first = graph->find("feeder");
+  via.locations.insert(via.locations.begin() + 1, {first, graph->roads[first].length() / 2});
+  Stats visits{};
+  Budget limited{budget.deadline, interrupt, SearchMemory{128}};
+  try {
+    tree.solve(*graph, via, limited, visits);
+    check(false);
+  } catch (const Error& error) { check(std::string_view(error.what()) == "search_limit"); }
+  visits.settled = 500000;
+  check(!tree.solve(*graph, via, budget, visits).steps.empty());
+  check(visits.settled > 500000 && budget.memory.peak() > 128);
+
   // One slot admits the park seed but cannot hold both incoming approaches.
   tree.accelerator = IndexedSearch(Hierarchy::build(*graph, q.policy, budget), 1);
   Stats stats;
@@ -176,6 +211,7 @@ int main(int argc, char** argv) {
           std::strcmp(error.code, "package_mismatch") == 0);
     auto parent = open(survey.data(), survey.size(), 1);
     check(parent && !error.code[0]);
+    equal_estimates();
     closed_exit(survey);
     saturated_sweep(survey);
     std::string package(64, '1'), source(64, '2');

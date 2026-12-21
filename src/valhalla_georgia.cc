@@ -165,7 +165,8 @@ int run(int argc, char** argv) {
                   << " core=" << s.core_searches << " maintenance=" << s.maintenance
                   << " overlay=" << s.overlay << " repair=" << s.repaired << " indexed=" << s.indexed
                   << " ns=" << duration_cast<nanoseconds>(elapsed).count()
-                  << " scheduled=" << s.scheduled_search << '\n';
+                  << " scratch=" << s.peak_scratch_bytes << " scheduled=" << s.scheduled_search
+                  << '\n';
       }
     } catch (const Error& e) { std::cout << "{\"error\":\"" << e.what() << "\"}" << std::endl; }
   }

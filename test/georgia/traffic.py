@@ -11,6 +11,7 @@ from pathlib import Path
 
 from oracle import city, oracle, potential_lanes, prepared
 from dense import district, point
+from limits import point as block_point
 from timed import diamond, enumerate_trips
 from common import ALL, HERE, MONDAY, MOTOR, Engine, at, lane, request, road, survey, turn
 
@@ -71,7 +72,7 @@ def parallel_avenues(reversal, blocks=4, missing=()):
     return street_network(ways, reversal)
 
 
-def street_network(ways, reversal=False):
+def street_network(ways, reversal=False, *, coordinate=point, access=MOTOR):
     roads = []
     for name, a, b, limit in ways:
         moves = []
@@ -83,8 +84,76 @@ def street_network(ways, reversal=False):
                 "uturn" if a == d else "left" if cross > 0 else "right" if cross < 0 else "through"
             )
             moves.append(turn(target, direction))
-        roads.append(road(name, [point(*a), point(*b)], [lane(MOTOR, *moves)], speed_kph=limit))
+        roads.append(
+            road(name, [coordinate(*a), coordinate(*b)], [lane(access, *moves)], speed_kph=limit)
+        )
     return survey(roads)
+
+
+def winding_approach(kind, speed, closed_from, opening):
+    bike = kind == "cycleway"
+    mode = "bicycle" if bike else "auto"
+    access = [mode] if bike else MOTOR
+    unknown = kind == "unknown"
+    first, last = (2, 5) if unknown else (1, 3)
+    ways = [("start", (0, 0), (first, 0), 50 if unknown else speed)]
+    for i in range(first, last):
+        ways.append((f"main{i}", (i, 0), (i + 1, 0), speed))
+    if not unknown:
+        ways.extend(
+            [
+                ("south", (1, 0), (1, -1), speed),
+                ("east", (1, -1), (3, -1), speed),
+                ("north", (3, -1), (3, 0), speed),
+            ]
+        )
+    ways.append(("goal", (last, 0), (last + 1, 0), speed))
+    points = [(1, 0), (1, 1), (0, 1), (0, 2), (1, 2), (1, 3), (2, 3), (2, 2), (3, 2), (3, 1)]
+    if unknown:
+        points = [(x + 1, y) for x, y in points] + [(5, 1)]
+    points.append((last, 0))
+    for i, (a, b) in enumerate(zip(points, points[1:])):
+        ways.append((f"side{i}", a, b, speed))
+        if i in (2, 4, 7):
+            ways.append((f"parallel{i}", a, b, speed - 2))
+        extension = tuple(y + (y - x) * 0.3 for x, y in zip(a, b))
+        if b != points[-1]:
+            ways.append((f"stub{i}", b, extension, speed))
+    graph = street_network(ways, coordinate=block_point, access=access)
+    roads = {r["id"]: r for r in graph["roads"]}
+    if bike:
+        for r in graph["roads"]:
+            if r["id"].startswith("main"):
+                r["flags"] = ["uncontrolled", "stress"]
+            else:
+                r["type"] = "cycleway"
+
+    def shut(name, start, end):
+        roads[name]["closed"] = [
+            dict(modes=access, days=[1], from_minute=480 + start, to_minute=480 + end)
+        ]
+
+    shut("goal", closed_from, opening)
+    shut("side6" if kind == "queue" else "side5", 0, 1)
+    if unknown:
+        shut("main2", 0, 1)
+        roads["start"]["lanes"] = [
+            lane(access, speed_kph=50, change_right=[[0, 1]]),
+            lane(
+                access,
+                turn("main2"),
+                turn("side0", "left"),
+                speed_kph=50,
+                change_left=[[0, 1]],
+                change_right=[[0, 1]],
+            ),
+            lane(access, speed_kph=10, change_left=[[0, 1]]),
+        ]
+    else:
+        shut("south", 0, 5 if bike else 2)
+    q = request(graph, mode, at("start", 0.01 if unknown else 0), at("goal", 1), reroute=unknown)
+    packet = frame(graph, row("main1", 200000)) if kind == "queue" else frame(graph)
+    return graph, packet, q, ["start", *(f"side{i}" for i in range(len(points) - 1)), "goal"]
 
 
 def bridges(blocks):
@@ -821,6 +890,22 @@ class Traffic(unittest.TestCase):
                         other = route(dict(q, blocked=[dict(road="wide")]))
                         self.assertLess(other["time_ms"], result["time_ms"])
                         self.assertLess(result["weight_ms"], other["weight_ms"])
+
+    def test_a_quick_arrival_before_closing_cannot_hide_a_better_route_after_reopening(self):
+        for kind, speed, opening, expected in [
+            ("queue", 30, 2, 143793),
+            ("cycleway", 20, 3, 215682),
+            ("unknown", 15, 4, 360091),
+        ]:
+            for closed_from in (0, opening - 1):
+                graph, packet, q, path = winding_approach(kind, speed, closed_from, opening)
+                for route in self.routers(graph, packet):
+                    with self.subTest(kind=kind, closed_from=closed_from):
+                        result = route(q)
+                        self.assertIn("weight_ms", result)
+                        self.assertEqual(result["weight_ms"], expected)
+                        self.assertGreaterEqual(result["time_ms"], opening * 60000)
+                        self.assertEqual([s["road"] for s in result["steps"]], path)
 
     def test_a_safer_walk_to_a_pickup_preserves_the_next_approach(self):
         ways = [("lead", (-2, 1), (-1, 1), 5), ("goal", (3, 1), (4, 1), 5)]

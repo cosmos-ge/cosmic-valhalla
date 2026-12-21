@@ -4,7 +4,7 @@ else()
   find_package(Python3 3.11 QUIET COMPONENTS Interpreter)
 endif()
 if(Python3_Interpreter_FOUND AND TARGET valhalla_georgia)
-  foreach(suite acceptance refusals network fixes bends corridors windows cycles timed oracle dense overlays)
+  foreach(suite acceptance refusals network fixes bends corridors windows limits cycles timed oracle dense overlays)
     add_test(NAME georgia_${suite}
              COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/${suite}.py
                      $<TARGET_FILE:valhalla_georgia>)
@@ -16,6 +16,12 @@ if(Python3_Interpreter_FOUND AND TARGET valhalla_georgia)
     add_test(NAME georgia_traffic
              COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/traffic.py
                      $<TARGET_FILE:valhalla_georgia>)
+    add_custom_target(run-georgia-scaling
+      COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/scaling.py
+              $<TARGET_FILE:valhalla_georgia>
+      DEPENDS valhalla_georgia
+      USES_TERMINAL
+      VERBATIM)
     add_custom_target(run-georgia-approaches
       COMMAND Python3::Interpreter -B ${CMAKE_CURRENT_SOURCE_DIR}/approaches.py
               $<TARGET_FILE:valhalla_georgia>

@@ -35,6 +35,25 @@ class Network(unittest.TestCase):
                 self.assertEqual([s["road"] for s in reply["steps"]], result)
         return reply
 
+    def test_dense_snap_cell_still_checks_the_last_plausible_road(self):
+        side = [
+            road(
+                f"survey{i}",
+                [
+                    [round(44.781 + (j % 150 - 75) / 1e6, 6), round(41.75017 + (i + j // 150) / 1e6, 6)]
+                    for j in range(18000)
+                ],
+                [lane(MOTOR)],
+            )
+            for i in range(3)
+        ]
+        main = road("main", [A, C], [lane(MOTOR)])
+        self.start([*side, main])
+        self.ask("auto", fix(*B, accuracy=1), at("main", 1), result=["main"])
+        parallel = road("parallel", [[x, y + 0.00001] for x, y in [A, C]], [lane(MOTOR)])
+        self.start([main, *side, parallel])
+        self.ask("auto", fix(*B, accuracy=1), at("main", 1), result="ambiguous_location")
+
     def test_change_deadline_never_spans_a_solid_line(self):
         self.start(
             [

@@ -306,7 +306,7 @@ std::shared_ptr<Graph> load(std::string_view json, const Settings& settings, boo
   for (const auto& j : roads) {
     points += in.list(in.get(j, "shape"), 2, 20000).Size();
     lanes += in.list(in.get(j, "lanes"), 1, max_lanes).Size();
-    if (points > 2000000 || lanes > 1000000)
+    if (points > 2000000 || lanes > max_graph_lanes)
       throw Error("survey_limit");
   }
   g->points.reserve(points);

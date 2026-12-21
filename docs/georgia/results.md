@@ -191,7 +191,26 @@ The [verification record](checks.json) captures results from the [reproduction c
 | Dense networks | 2,475 | Checked two-ended search, reuse, disconnected goals and recovery |
 | Changed snapshots | 5,040 | 3,081 repairs, 630 unchanged paths and 1,329 unreachable |
 
-Counts overlap across variants. They measure agreement with the specified models. Large cyclic searches with changing restrictions can still exhaust the work budget and return `search_limit`.
+Counts overlap across variants. They measure agreement with the specified models. Large cyclic searches with changing restrictions can still exhaust temporary storage or run past the deadline. Neither result proves that a route is impossible.
+
+### Search budgets on larger districts
+
+The [scaling test](../../test/georgia/scaling.py) ran on Linux x86-64 in Release mode with a five-second request budget. These counts are for a known starting lane. Both workers returned identical driving instructions and costs. All but the million-lane case also exercised unknown starting lanes. The million-lane test used a declared starting lane.
+
+| Synthetic trip | Lanes | Ordinary labels settled | Prepared labels settled | Ordinary peak scratch (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| One pickup | 178,800 | 334,392 | 1,466 | 24.1 |
+| Bicycle pickup with an arrival deadline | 203,520 | 2,420,333 | — | 43.6 |
+| Queue and scheduled closure | 334,560 | 1,004,198 | 708,160 | 188.6 |
+| Three pickups | 385,440 | 1,472,235 | 4,211 | 100.8 |
+| Longer queued crossing | 498,000 | 1,706,796 | 1,263,370 | 246.3 |
+| Return via two pickups | 1,000,000 | 1,263,606 | 1,358,981 | 175.1 |
+
+The bicycle count includes the reverse searches that bound time and route cost. The trip met its 7,228-second appointment. The solver refused the 7,159-second deadline. On the one-pickup map, repeated moving fixes to a single destination eventually used the completed reverse tree. Each call spent at most 4,096 operations building it.
+
+On the 252,048-lane district, all local bypass and appointment checks settled at most 565 labels. Two separate 128×128 and 140×140 crossings used 255 and 279 roads without repeating a junction. Their scores include 18 and 54 lane changes respectively and a 30-minute queue.
+
+Scratch measures simultaneous allocations charged to the request. The resident graph, prepared index, worker caches and response add to process memory. The tests also exercise cancellation and the deadline independently. Visit counts do not predict phone latency. The tests use synthetic traffic and roads.
 
 ### Offline equivalence and memory
 

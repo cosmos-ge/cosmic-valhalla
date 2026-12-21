@@ -26,6 +26,68 @@ class Windows(unittest.TestCase):
             with Engine(EXE, file, *flags, "--stats") as router:
                 yield router
 
+    def test_earlier_openings_preserve_the_approach_to_a_pickup(self):
+        for seed, mode, seconds, points, expected in [
+            (2172, "auto", 119, [at("r5"), at("r15", 0.25), at("r5", 1)], (435444, 375444)),
+            (
+                7782,
+                "pedestrian",
+                -180,
+                [at("r3", 0.5), at("r8", 0.25), at("r0", 0.5)],
+                (1828379, 1588379),
+            ),
+            (8479, "bicycle", -180, [at("r8"), at("r16", 0.25), at("r7", 1)], (684698, 474698)),
+        ]:
+            data = grid(random.Random(seed))
+            q = request(data, mode, *points, departure=MONTH + seconds, reroute=seed in (7782, 8479))
+            with self.subTest(seed=seed):
+                self.assertEqual(min(plans(data, q)), expected)
+                for route in self.routers(data["roads"]):
+                    result = route(q)
+                    self.assertEqual((result["weight_ms"], result["time_ms"]), expected)
+
+    def test_an_arrival_does_not_depend_on_streets_beyond_the_destination(self):
+        data = grid(random.Random(82654), 3, 0.9)
+        q = request(data, "auto", at("r1", 1), at("r17"), departure=MONDAY + 119)
+        self.assertEqual(min(plans(data, q)), (398615, 368615))
+        for route in self.routers(data["roads"]):
+            self.assertEqual(route(dict(q, arrive_by=q["departure"] + 368)), {"error": "no_route"})
+            for slack in [369, 400, 480, 1000]:
+                result = route(dict(q, arrive_by=q["departure"] + slack))
+                self.assertEqual((result["weight_ms"], result["time_ms"]), (398615, 368615))
+
+    def test_multiple_pickups_on_a_cyclic_district(self):
+        for seed, seconds, points, weight, duration, count in [
+            (0, 14, [at("r850"), at("r693", 1), at("r63", 1)], 1538004, 1538004, 39),
+            (3, 240, [at("r741", 0.5), at("r1729", 1), at("r1499", 1)], 2680886, 2590886, 70),
+        ]:
+            for route in self.routers(grid(random.Random(seed), 24)["roads"]):
+                q = request(self.data, "auto", *points, departure=MONDAY + seconds, reroute=True)
+                result = route(q)
+                self.assertEqual((result["weight_ms"], result["time_ms"]), (weight, duration))
+                self.assertEqual(len(result["steps"]), count)
+                self.assertIn(points[1]["road"], [s["road"] for s in result["steps"]])
+
+        for route in self.routers(grid(random.Random(9), 24)["roads"]):
+            stops = [at("r1516"), at("r755", 1), at("r1491", 1), at("r771", 1)]
+            for length in (2, 4):
+                q = request(self.data, "auto", *stops[:length], departure=MONDAY - 180, reroute=True)
+                self.assertEqual(route(q), {"error": "no_route"})
+
+    def test_intersecting_calendars_can_seal_the_last_approach(self):
+        for n, seed, start, end, when in [
+            (6, 4, at("r77"), at("r65", 1), MONDAY),
+            (8, 9, at("r78"), at("r93", 1), MONDAY - 180),
+            (8, 1, at("r43", 0.5), at("r74", 1), MONTH - 1),
+            (8, 12, at("r95", 0.5), at("r138", 1), MONTH - 75),
+            (24, 1, at("r1090"), at("r1231", 1), MONTH - 180),
+        ]:
+            with self.subTest(seed=seed, n=n):
+                for route in self.routers(grid(random.Random(seed), n)["roads"]):
+                    for mode in ["auto", "bicycle"] if n == 24 else ["auto"]:
+                        q = request(self.data, mode, start, end, departure=when, reroute=True)
+                        self.assertEqual(route(q), {"error": "no_route"})
+
     def test_no_uturn_to_pass_up_an_open_street_to_the_same_lane(self):
         # The given street reaches the same lane sooner. Blocking it makes the return necessary.
         for seed, mode, offset, start, end, street, weight in [

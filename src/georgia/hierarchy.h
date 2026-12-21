@@ -45,15 +45,23 @@ inline Cost cost_of(const Graph& graph, const Step& step, bool uncertain = false
 
 // Keep every lane option until parallel approaches converge.
 struct Origins {
+  explicit Origins(std::pmr::memory_resource* memory) : prefixes(memory), seeds(memory) {
+  }
+
   struct Prefix {
     Cost weight;
     Step step;
     Id previous = none;
     Options choices = {};
   };
-  std::vector<Prefix> prefixes;
-  std::vector<Id> seeds;
+  std::pmr::vector<Prefix> prefixes;
+  std::pmr::vector<Id> seeds;
   Plan recover(Id id, const Budget& budget) const;
+};
+
+struct IndexedPathLimit : Error {
+  IndexedPathLimit() : Error("route_limit") {
+  }
 };
 
 struct Arc {
@@ -99,11 +107,113 @@ struct Hierarchy {
   build(const Graph& g, const Policy& policy, const Budget& budget);
 };
 
+// A lane has at most one pending distance. Updating the heap in place bounds it by lane count.
+class LaneQueue {
+public:
+  using Rank = std::tuple<Cost, Cost, Id, Id>;
+  LaneQueue() = default;
+  explicit LaneQueue(std::pmr::memory_resource* memory) : heap_(memory) {
+  }
+
+  bool empty() const {
+    return heap_.empty();
+  }
+  size_t size() const {
+    return heap_.size();
+  }
+  Cost minimum() const {
+    return std::get<0>(heap_.front());
+  }
+  void clear() {
+    heap_.clear();
+  }
+  template <class Labels> void reset(Labels& labels, const Budget& budget) {
+    size_t work = 0;
+    for (const auto& rank : heap_) {
+      if (++work % 256 == 0)
+        budget.check();
+      labels[std::get<3>(rank)].slot = none;
+    }
+    clear();
+  }
+
+  template <class Labels> void improve(Labels& labels, Id id, Cost estimate, Id order = 0) {
+    auto& label = labels[id];
+    auto slot = label.slot;
+    Rank rank{estimate, -label.weight, order, id};
+    // A saturated estimate can stay equal while its secondary key increases.
+    if (slot != none && heap_[slot] < rank)
+      return sift_down(labels, slot, rank);
+    if (slot == none) {
+      slot = heap_.size();
+      heap_.emplace_back();
+    }
+    while (slot) {
+      auto parent = (slot - 1) / 2;
+      if (heap_[parent] <= rank)
+        break;
+      put(labels, slot, heap_[parent]);
+      slot = parent;
+    }
+    put(labels, slot, rank);
+  }
+
+  template <class Labels> Rank pop(Labels& labels) {
+    auto result = heap_.front();
+    labels[std::get<3>(result)].slot = none;
+    auto rank = heap_.back();
+    heap_.pop_back();
+    if (empty())
+      return result;
+    sift_down(labels, 0, rank);
+    return result;
+  }
+
+  template <class Labels, class Estimate>
+  void rekey(Labels& labels, const Estimate& estimate, const Budget& budget) {
+    size_t work = 0;
+    for (auto& [bound, negative, order, id] : heap_) {
+      if (++work % 256 == 0)
+        budget.check();
+      bound = -negative + estimate(id);
+    }
+    std::make_heap(heap_.begin(), heap_.end(), [&](const Rank& a, const Rank& b) {
+      if (++work % 1024 == 0)
+        budget.check();
+      return a > b;
+    });
+    for (Id i = 0; i < size(); ++i) {
+      if (i % 256 == 0)
+        budget.check();
+      labels[std::get<3>(heap_[i])].slot = i;
+    }
+  }
+
+private:
+  template <class Labels> void sift_down(Labels& labels, Id slot, const Rank& rank) {
+    for (Id child = 2 * slot + 1; child < size(); child = 2 * slot + 1) {
+      if (child + 1 < size() && heap_[child + 1] < heap_[child])
+        ++child;
+      if (rank <= heap_[child])
+        break;
+      put(labels, slot, heap_[child]);
+      slot = child;
+    }
+    put(labels, slot, rank);
+  }
+
+  template <class Labels> void put(Labels& labels, Id slot, const Rank& rank) {
+    heap_[slot] = rank;
+    labels[std::get<3>(rank)].slot = slot;
+  }
+  std::pmr::vector<Rank> heap_{std::pmr::new_delete_resource()};
+};
+
 class IndexedSearch {
 public:
   explicit IndexedSearch(std::shared_ptr<const Hierarchy> index = {},
-                         size_t staging_limit = max_visits * 2)
-      : index_(std::move(index)), staging_limit_(std::min<size_t>(staging_limit, max_visits * 2)) {
+                         size_t staging_limit = max_graph_lanes)
+      : index_(std::move(index)), staging_limit_(staging_limit) {
   }
   std::shared_ptr<const Hierarchy> index() const {
     return index_;
@@ -127,20 +237,21 @@ private:
     Cost weight;
     Id arc, seed;
     uint32_t epoch;
+    Id slot = none;
   };
   struct Search {
     std::vector<Label> labels;
     std::vector<Id> boundary;
     uint32_t epoch = 0;
-    using Rank = std::tuple<Cost, Cost, Id>;
-    std::vector<Rank> queue;
+    LaneQueue queue;
     void begin(size_t n);
     bool try_visit(size_t capacity, Id lane, Cost cost, Id arc, Id seed = none, Cost bound = {});
     void visit(Id lane, Cost cost, Id arc, Id seed = none, Cost bound = {}) {
-      if (!try_visit(max_visits * 2, lane, cost, arc, seed, bound))
-        throw Error("search_limit");
+      try_visit(none, lane, cost, arc, seed, bound);
     }
-    Rank pop();
+    LaneQueue::Rank pop() {
+      return queue.pop(labels);
+    }
   };
   struct Solution {
     Cost weight = std::numeric_limits<int64_t>::max();
@@ -150,11 +261,8 @@ private:
   struct Visits {
     const Budget& budget;
     Stats& stats;
-    uint32_t stale = 0;
-    void count();
-    void discard() {
-      if (++stale % 64 == 0)
-        budget.check();
+    void count() {
+      budget.visit(stats);
     }
   };
   void approach(Search& side, bool backward, Solution& answer, Visits& visits);

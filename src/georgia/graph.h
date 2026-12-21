@@ -8,6 +8,7 @@
 #include <chrono>
 #include <limits>
 #include <map>
+#include <memory_resource>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -19,7 +20,7 @@ constexpr Id none = std::numeric_limits<Id>::max();
 constexpr size_t max_lanes = 12;
 constexpr size_t max_steps = 15000;
 constexpr size_t max_points = 100000;
-constexpr uint32_t max_visits = 500000;
+constexpr size_t max_graph_lanes = 1'000'000;
 constexpr int64_t day_ms = 86400000;
 constexpr int64_t min_time = 1577836800;
 constexpr int64_t max_time = 4102444800;
@@ -31,14 +32,50 @@ struct Point {
   auto operator<=>(const Point&) const = default;
 };
 
+// Limit simultaneous search allocations. A completed pass frees space for the next one.
+class SearchMemory final : public std::pmr::memory_resource {
+public:
+  explicit SearchMemory(size_t bytes = 256u << 20) : limit_(bytes) {
+  }
+  size_t peak() const {
+    return peak_;
+  }
+
+private:
+  void* do_allocate(size_t bytes, size_t alignment) override {
+    if (bytes > limit_ - used_)
+      throw Error("search_limit");
+    void* result;
+    try {
+      result = std::pmr::new_delete_resource()->allocate(bytes, alignment);
+    } catch (const std::bad_alloc&) { throw Error("search_limit"); }
+    used_ += bytes;
+    peak_ = std::max(peak_, used_);
+    return result;
+  }
+  void do_deallocate(void* p, size_t bytes, size_t alignment) override {
+    std::pmr::new_delete_resource()->deallocate(p, bytes, alignment);
+    used_ -= bytes;
+  }
+  bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+    return this == &other;
+  }
+  size_t limit_, used_ = 0, peak_ = 0;
+};
+
 struct Budget {
   Clock::time_point deadline;
   const Interrupt& interrupt;
+  mutable SearchMemory memory{};
   void check() const {
     if (interrupt)
       interrupt();
     if (Clock::now() >= deadline)
       throw Error("deadline_exceeded");
+  }
+  void visit(Stats& stats) const {
+    if (++stats.settled % 64 == 0)
+      check();
   }
 };
 
